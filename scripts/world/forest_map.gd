@@ -26,13 +26,6 @@ func build(config: MapConfig) -> void:
 
 	_add_marker(self, "Start", config.start, "СТАРТ", Color("#427e9d"))
 	_add_marker(self, "Finish", config.finish, "ФИНИШ", Color("#b74f4a"))
-	var checkpoints := Node3D.new()
-	checkpoints.name = "Checkpoints"
-	add_child(checkpoints)
-	for index in config.checkpoints.size():
-		var number := index + 1
-		_add_marker(checkpoints, "Checkpoint%d" % number, config.checkpoints[index],
-			"КП %d" % number, Color("#dc702e"))
 
 
 func _build_terrain(config: MapConfig) -> void:
@@ -99,7 +92,7 @@ func _grid_vertex(x: int, z: int) -> Vector3:
 	return Vector3(point.x, _heights[_grid_index(x, z)], point.y)
 
 
-func _on_ground(point: Vector2) -> Vector3:
+func ground_position(point: Vector2) -> Vector3:
 	var grid := (point - _bounds.position) / _step
 	var cell := Vector2i(grid).clamp(Vector2i.ZERO, _cells - Vector2i.ONE)
 	var uv := grid - Vector2(cell)
@@ -150,7 +143,7 @@ func _build_trees(trees: Array[Vector3]) -> void:
 	for index in trees.size():
 		var tree := trees[index]
 		var scale_factor := tree.z
-		var base := _on_ground(Vector2(tree.x, tree.y))
+		var base := ground_position(Vector2(tree.x, tree.y))
 		var basis := Basis(Vector3.UP, index * 2.39996).scaled(Vector3.ONE * scale_factor)
 		var trunk_center := base + Vector3.UP * (TRUNK_HEIGHT * 0.5 - 0.08) * scale_factor
 		trunks.set_instance_transform(index, Transform3D(basis, trunk_center))
@@ -190,7 +183,7 @@ func _build_rocks(rocks: Array[Vector3]) -> void:
 	var source_faces := source.get_faces()
 	for index in rocks.size():
 		var rock := rocks[index]
-		var base := _on_ground(Vector2(rock.x, rock.y))
+		var base := ground_position(Vector2(rock.x, rock.y))
 		var center := base + Vector3.UP * rock.z * 0.23
 		var surface := SurfaceTool.new()
 		surface.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -212,7 +205,7 @@ func _build_rocks(rocks: Array[Vector3]) -> void:
 func _add_marker(parent: Node3D, node_name: String, point: Vector2, caption: String, color: Color) -> void:
 	var marker := Node3D.new()
 	marker.name = node_name
-	marker.position = _on_ground(point)
+	marker.position = ground_position(point)
 	parent.add_child(marker)
 	_add_mesh(marker, "Post", _cone(0.075, 0.065, 2.1, Color("#523a29")), Vector3.UP * 1.05)
 	var panel := BoxMesh.new()

@@ -1,12 +1,14 @@
 class_name WorldManager
 extends Node3D
-## Загружает фиксированную карту по идентификатору и размещает игрока.
+## Загружает карту по идентификатору и размещает игрока и КП.
 
 signal boundary_contact_changed(touching: bool)
+signal checkpoint_entered(checkpoint_id: int)
 
 const MAP_DIRECTORY := "res://data/maps/"
 const PLAYER_SCENE := preload("res://scenes/player/Player.tscn")
 const FOREST_SCENE := preload("res://scenes/world/forest.tscn")
+const CHECKPOINT_SCENE := preload("res://scenes/world/Checkpoint.tscn")
 
 var map_config: MapConfig
 var last_error := ""
@@ -39,6 +41,7 @@ func load_map(map_id: StringName) -> Error:
 
 	var world := FOREST_SCENE.instantiate() as ForestMap
 	world.build(config)
+	_add_checkpoints(world, config.checkpoints)
 	var player := PLAYER_SCENE.instantiate() as OrienteeringPlayer
 	player.position = world.get_node("Start").position + Vector3.UP * 0.05
 	player.boundary_contact_changed.connect(boundary_contact_changed.emit)
@@ -57,6 +60,24 @@ func reset() -> void:
 		_world.queue_free()
 		_world = null
 	map_config = null
+
+
+func show_checkpoint_captured(checkpoint_id: int) -> void:
+	var checkpoint := _world.get_node("Checkpoints/Checkpoint%d" % checkpoint_id) as Checkpoint
+	checkpoint.show_captured()
+
+
+func _add_checkpoints(world: ForestMap, positions: Array[Vector2]) -> void:
+	var checkpoints := Node3D.new()
+	checkpoints.name = "Checkpoints"
+	world.add_child(checkpoints)
+	for index in positions.size():
+		var checkpoint := CHECKPOINT_SCENE.instantiate() as Checkpoint
+		checkpoint.checkpoint_id = index + 1
+		checkpoint.name = "Checkpoint%d" % checkpoint.checkpoint_id
+		checkpoint.position = world.ground_position(positions[index])
+		checkpoint.player_entered.connect(checkpoint_entered.emit)
+		checkpoints.add_child(checkpoint)
 
 
 func _read_config(data: Dictionary, map_id: StringName) -> MapConfig:
