@@ -1,11 +1,160 @@
 class_name WorldManager
 extends Node3D
-## Точка входа для будущей загрузки JSON карты и сброса мира.
+## Загружает фиксированную карту по идентификатору и размещает игрока.
+
+signal boundary_contact_changed(touching: bool)
+
+const MAP_DIRECTORY := "res://data/maps/"
+const PLAYER_SCENE := preload("res://scenes/player/Player.tscn")
+const FOREST_SCENE := preload("res://scenes/world/forest.tscn")
+
+var map_config: MapConfig
+var last_error := ""
+var _world: ForestMap
 
 
-func load_map(_map_id: StringName) -> Error:
-	return ERR_UNAVAILABLE
+func load_map(map_id: StringName) -> Error:
+	last_error = ""
+	var valid_id := RegEx.create_from_string("^[a-z0-9_]+\\z")
+	if valid_id.search(String(map_id)) == null:
+		return _fail(ERR_INVALID_PARAMETER, "недопустимый идентификатор карты.")
+
+	var path := MAP_DIRECTORY.path_join(String(map_id) + ".json")
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return _fail(FileAccess.get_open_error(), "%s недоступен." % path)
+
+	var json := JSON.new()
+	if json.parse(file.get_as_text()) != OK:
+		return _fail(ERR_PARSE_ERROR, "%s, строка %d — %s" % [
+			path, json.get_error_line(), json.get_error_message()
+		])
+	if not json.data is Dictionary:
+		return _fail(ERR_INVALID_DATA, "%s должен содержать объект JSON." % path)
+
+	var config := _read_config(json.data, map_id)
+	if config == null:
+		last_error = "%s — %s" % [path, last_error]
+		return ERR_INVALID_DATA
+
+	var world := FOREST_SCENE.instantiate() as ForestMap
+	world.build(config)
+	var player := PLAYER_SCENE.instantiate() as OrienteeringPlayer
+	player.position = world.get_node("Start").position + Vector3.UP * 0.05
+	player.boundary_contact_changed.connect(boundary_contact_changed.emit)
+	world.add_child(player)
+
+	reset()
+	_world = world
+	map_config = config
+	add_child(_world)
+	return OK
 
 
 func reset() -> void:
-	pass
+	if _world != null:
+		remove_child(_world)
+		_world.queue_free()
+		_world = null
+	map_config = null
+
+
+func _read_config(data: Dictionary, map_id: StringName) -> MapConfig:
+	var config := MapConfig.new()
+	config.map_id = map_id
+	if not data.get("map_id") is String or data["map_id"] != String(map_id):
+		return _invalid_field("map_id")
+	var bounds: Variant = data.get("bounds")
+	if not _is_tuple(bounds, 4):
+		return _invalid_field("bounds")
+	config.bounds = Rect2(bounds[0], bounds[1], bounds[2], bounds[3])
+	if not config.bounds.position.is_finite() or not config.bounds.end.is_finite():
+		return _invalid_field("bounds")
+	if absf(config.bounds.position.x) > 10000 or absf(config.bounds.position.y) > 10000:
+		return _invalid_field("bounds")
+	if not _in_range(config.bounds.size.x, 20, 1200) or not _in_range(config.bounds.size.y, 20, 1200):
+		return _invalid_field("bounds")
+
+	for field in ["start", "finish"]:
+		var point: Variant = data.get(field)
+		if not _is_tuple(point, 2) or not config.bounds.grow(-2.0).has_point(Vector2(point[0], point[1])):
+			return _invalid_field(field)
+		config.set(field, Vector2(point[0], point[1]))
+
+	var checkpoints: Variant = data.get("checkpoints")
+	if not checkpoints is Array or checkpoints.is_empty():
+		return _invalid_field("checkpoints")
+	for index in checkpoints.size():
+		var entry: Variant = checkpoints[index]
+		if not _is_tuple(entry, 2):
+			return _invalid_field("checkpoints[%d]" % index)
+		var point := Vector2(entry[0], entry[1])
+		if not config.bounds.grow(-2.0).has_point(point) or config.checkpoints.has(point):
+			return _invalid_field("checkpoints[%d]" % index)
+		config.checkpoints.append(point)
+
+	for field in ["hills", "trails", "trees", "rocks"]:
+		if not data.get(field) is Array:
+			return _invalid_field(field)
+		for index in data[field].size():
+			if not _read_layout_item(config, field, data[field][index]):
+				return _invalid_field("%s[%d]" % [field, index])
+	return config
+
+
+func _read_layout_item(config: MapConfig, field: String, entry: Variant) -> bool:
+	if field == "trails":
+		if not entry is Array or entry.size() < 2:
+			return false
+		var trail := PackedVector2Array()
+		for value in entry:
+			if not _is_tuple(value, 2):
+				return false
+			var point := Vector2(value[0], value[1])
+			if not config.bounds.has_point(point) or (not trail.is_empty() and trail[-1] == point):
+				return false
+			trail.append(point)
+		config.trails.append(trail)
+		return true
+
+	if not _is_tuple(entry, 4 if field == "hills" else 3):
+		return false
+	if not config.bounds.has_point(Vector2(entry[0], entry[1])):
+		return false
+	match field:
+		"hills":
+			if not _in_range(entry[2], 12, 600) or not _in_range(entry[3], 0, 65):
+				return false
+			config.hills.append(Vector4(entry[0], entry[1], entry[2], entry[3]))
+		"trees":
+			if not _in_range(entry[2], 0.5, 2):
+				return false
+			config.trees.append(Vector3(entry[0], entry[1], entry[2]))
+		"rocks":
+			if not _in_range(entry[2], 0.3, 4):
+				return false
+			config.rocks.append(Vector3(entry[0], entry[1], entry[2]))
+	return true
+
+
+func _is_tuple(value: Variant, length: int) -> bool:
+	if not value is Array or value.size() != length:
+		return false
+	for component in value:
+		if not (component is int or component is float) or not is_finite(component):
+			return false
+	return true
+
+
+func _in_range(value: float, minimum: float, maximum: float) -> bool:
+	return value >= minimum and value <= maximum
+
+
+func _invalid_field(field: String) -> MapConfig:
+	last_error = "отсутствующее или некорректное поле «%s»." % field
+	return null
+
+
+func _fail(error: Error, message: String) -> Error:
+	last_error = message
+	return error

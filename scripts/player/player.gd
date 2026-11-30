@@ -1,10 +1,15 @@
+class_name OrienteeringPlayer
 extends CharacterBody3D
+
+signal boundary_contact_changed(touching: bool)
 
 @export var walk_speed: float = 4.0
 @export var run_speed: float = 7.0
 
 @onready var _camera_controller: Node3D = $CameraController
 @onready var _visual: Node3D = $Visual
+
+var _touching_boundary := false
 
 
 func _physics_process(delta: float) -> void:
@@ -24,3 +29,12 @@ func _physics_process(delta: float) -> void:
 	if not direction.is_zero_approx():
 		_visual.rotation.y = atan2(-direction.x, -direction.z) - global_rotation.y
 	move_and_slide()
+	var touching := false
+	for index in get_slide_collision_count():
+		var collider := get_slide_collision(index).get_collider() as Node
+		if collider != null and collider.is_in_group("map_boundary"):
+			touching = true
+			break
+	if touching != _touching_boundary:
+		_touching_boundary = touching
+		boundary_contact_changed.emit(touching)

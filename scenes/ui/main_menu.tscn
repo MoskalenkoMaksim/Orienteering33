@@ -28,17 +28,12 @@ unique_name_in_owner = true
 layout_mode = 2
 text = "Играть"
 
-[node name="LoadingActions" type="VBoxContainer" parent="Panel"]
+[node name="LoadingError" type="Label" parent="Panel"]
 unique_name_in_owner = true
+visible = false
 layout_mode = 2
-
-[node name="SuccessButton" type="Button" parent="Panel/LoadingActions"]
-layout_mode = 2
-text = "Подтвердить тестовую загрузку"
-
-[node name="FailureButton" type="Button" parent="Panel/LoadingActions"]
-layout_mode = 2
-text = "Имитировать ошибку загрузки"
+text = "Ошибка загрузки карты"
+horizontal_alignment = 1
 
 [node name="MenuButton" type="Button" parent="Panel"]
 unique_name_in_owner = true
@@ -49,17 +44,28 @@ text = "В меню"
 layout_mode = 2
 text = "Выход"
 
-[node name="TestControls" type="CanvasLayer" parent="."]
+[node name="PlayOverlay" type="CanvasLayer" parent="."]
 
-[node name="FinishButton" type="Button" parent="TestControls"]
+[node name="BoundaryHint" type="Label" parent="PlayOverlay"]
+unique_name_in_owner = true
+visible = false
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -150.0
+offset_top = 22.0
+offset_right = 150.0
+theme_override_colors/font_outline_color = Color(0.12, 0.16, 0.11, 1)
+theme_override_constants/outline_size = 7
+text = "Вернитесь на карту"
+horizontal_alignment = 1
+
+[node name="FinishButton" type="Button" parent="PlayOverlay"]
 unique_name_in_owner = true
 offset_left = 16.0
 offset_top = 16.0
 text = "Имитировать финиш (Enter)"
 
 [connection signal="pressed" from="Panel/StartButton" to="." method="_on_start_pressed"]
-[connection signal="pressed" from="Panel/LoadingActions/SuccessButton" to="." method="_on_loading_succeeded"]
-[connection signal="pressed" from="Panel/LoadingActions/FailureButton" to="." method="_on_loading_failed"]
-[connection signal="pressed" from="TestControls/FinishButton" to="." method="_on_finish_pressed"]
+[connection signal="pressed" from="PlayOverlay/FinishButton" to="." method="_on_finish_pressed"]
 [connection signal="pressed" from="Panel/MenuButton" to="." method="_on_menu_pressed"]
 [connection signal="pressed" from="Panel/ExitButton" to="." method="_on_exit_pressed"]
