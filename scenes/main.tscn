@@ -1,4 +1,4 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="PackedScene" path="res://scenes/ui/main_menu.tscn" id="1"]
 [ext_resource type="Script" path="res://scripts/services/world_manager.gd" id="2"]
@@ -6,6 +6,8 @@
 [ext_resource type="Script" path="res://scripts/services/timer_service.gd" id="4"]
 [ext_resource type="Script" path="res://scripts/main.gd" id="5"]
 [ext_resource type="PackedScene" path="res://scenes/ui/HUD.tscn" id="6"]
+[ext_resource type="PackedScene" path="res://scenes/ui/controls_screen.tscn" id="7"]
+[ext_resource type="PackedScene" path="res://scenes/ui/finish_screen.tscn" id="8"]
 
 [node name="Main" type="Node"]
 script = ExtResource("5")
@@ -19,6 +21,19 @@ script = ExtResource("3")
 [node name="TimerService" type="Node" parent="."]
 script = ExtResource("4")
 
+[node name="ScreenBackground" type="ColorRect" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.042, 0.086, 0.071, 1)
+
 [node name="MainMenu" parent="." instance=ExtResource("1")]
 
 [node name="HUD" parent="." instance=ExtResource("6")]
+
+[node name="ControlsScreen" parent="." instance=ExtResource("7")]
+
+[node name="FinishScreen" parent="." instance=ExtResource("8")]

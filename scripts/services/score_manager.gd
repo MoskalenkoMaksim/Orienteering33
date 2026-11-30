@@ -57,6 +57,7 @@ func can_finish() -> bool:
 func build_results(elapsed_seconds: float) -> ScoreResults:
 	var results := ScoreResults.new()
 	results.elapsed_seconds = elapsed_seconds
+	results.captured_count = _captured_count
 	for index in _checkpoint_count:
 		results.checkpoint_statuses.append(index < _captured_count)
 	return results

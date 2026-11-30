@@ -28,7 +28,7 @@ func _ready() -> void:
 	await _test_map_triggers()
 
 	if _failures == 0:
-		print("Ф5–Ф10: проверки HUD, КП, таймера, финиша и перезапуска пройдены.")
+		print("Ф1, Ф5–Ф10, Ф12: проверки меню, управления, HUD, КП, финиша и перезапуска пройдены.")
 	get_tree().quit(0 if _failures == 0 else 1)
 
 
@@ -87,9 +87,19 @@ func _test_reset() -> void:
 func _test_map_triggers() -> void:
 	var main := MAIN_SCENE.instantiate()
 	add_child(main)
-	_expect(GameManager.start_game(), "Запуск игры принят")
+	get_window().size = Vector2i(1920, 1080)
+	await _test_menu(main)
+	var state_connections_in_menu := GameManager.state_changed.get_connections().size()
+	var menu := main.get_node("MainMenu") as MainMenu
+	var start_button := menu.get_node("%StartButton") as Button
+	start_button.pressed.emit()
 	_expect(GameManager.state == GameManager.GameState.LOADING
 		and GameManager.get_elapsed_seconds() == 0.0, "В LOADING таймер ещё не запущен")
+	_expect(menu.visible and start_button.disabled and menu.get_node("%LoadingScreen").visible
+		and not GameManager.start_game(), "Экран загрузки блокирует двойной запуск")
+	await get_tree().process_frame
+	_expect(menu.get_node("%LoadingScreen").visible, "Загрузка остаётся видимой в течение кадра")
+	await GameManager.state_changed
 	await _wait_for_physics()
 	var world := main.get_node("WorldManager") as WorldManager
 	var score := main.get_node("ScoreManager") as ScoreManager
@@ -105,7 +115,7 @@ func _test_map_triggers() -> void:
 	var next := hud.get_node("%NextCheckpoint") as Label
 	var hint := hud.get_node("%CheckpointHint") as Label
 	var elapsed := hud.get_node("%ElapsedTime") as Label
-	var summary := main.get_node("MainMenu/Panel/FinishSummary") as Label
+	var finish_screen := main.get_node("FinishScreen") as FinishScreen
 	player.set_physics_process(false)
 	var start := player.position
 	_expect(checkpoints.get_child_count() == ROUTE_SIZE, "Загружены восемь триггеров")
@@ -165,29 +175,146 @@ func _test_map_triggers() -> void:
 	if results == null:
 		return
 	var stopped_time := results.elapsed_seconds
-	_expect(stopped_time > before_finish
+	_expect(stopped_time > before_finish and results.captured_count == ROUTE_SIZE
 		and results.checkpoint_statuses == [true, true, true, true, true, true, true, true],
 		"Результат содержит итоговое время и статусы восьми КП")
-	_expect(summary.visible and not hud.visible
-		and summary.text.begins_with("Итоговое время: " + TimerService.format_time(stopped_time))
-		and summary.text.ends_with("КП 8 — взят"), "Экран финиша показывает время и статусы КП")
+	var finish_time := finish_screen.get_node("%ElapsedTime") as Label
+	var finish_count := finish_screen.get_node("%CheckpointCount") as Label
+	var finish_statuses := finish_screen.get_node("%CheckpointStatuses") as Label
+	_expect(finish_screen.visible and not hud.visible and not menu.visible
+		and finish_time.text == "Итоговое время: " + TimerService.format_time(stopped_time)
+		and finish_count.text == "Взято КП: 8 / 8"
+		and finish_statuses.text.ends_with("КП 8 — взят"), "Финиш показывает время, число и статусы КП")
+	_expect_panel_fits(finish_screen)
 	player.position = finish.position
 	await _wait_for_physics()
 	_expect(not GameManager.finish_game() and GameManager.results == results
 		and GameManager.get_elapsed_seconds() == stopped_time, "Повторный финиш сохраняет результат и время")
 
-	_expect(GameManager.start_game(), "Перезапуск после финиша доступен")
-	_expect(GameManager.state == GameManager.GameState.LOADING
-		and GameManager.get_elapsed_seconds() == 0.0 and GameManager.results == null,
-		"При перезапуске время и результат очищаются до загрузки")
+	await _test_restarts(main, start, state_connections_in_menu)
+
+
+func _test_menu(main: Node) -> void:
+	var menu := main.get_node("MainMenu") as MainMenu
+	var controls := main.get_node("ControlsScreen") as Control
+	var start := menu.get_node("%StartButton") as Button
+	var controls_button := menu.get_node("%ControlsButton") as Button
+	await _wait_for_navigation()
+	_expect(menu.visible and not controls.visible and start.text == "Начать игру"
+		and controls_button.text == "Управление" and menu.get_node("%ExitButton").text == "Выход",
+		"Главное меню содержит три основные кнопки")
+	_expect_panel_fits(menu)
+	controls_button.pressed.emit()
+	var bindings := controls.get_node("%Bindings") as Label
+	_expect(controls.visible and not menu.visible and GameManager.state == GameManager.GameState.MENU
+		and not GameManager.start_game(), "Управление открывается внутри состояния MENU")
+	for binding in ["Вперёд — W", "Назад — S", "Влево — A", "Вправо — D", "Shift", "мыши", "Escape"]:
+		_expect(bindings.text.contains(binding), "На экране управления указано «%s»" % binding)
+	_expect_bound_key(&"move_forward", KEY_W)
+	_expect_bound_key(&"move_backward", KEY_S)
+	_expect_bound_key(&"move_left", KEY_A)
+	_expect_bound_key(&"move_right", KEY_D)
+	_expect_bound_key(&"sprint", KEY_SHIFT)
+	await _wait_for_navigation()
+	_expect_panel_fits(controls)
+	controls.get_node("%BackButton").pressed.emit()
+	_expect(menu.visible and not controls.visible, "Кнопка «Назад» возвращает в главное меню")
+	controls_button.pressed.emit()
+	var escape := InputEventKey.new()
+	escape.pressed = true
+	escape.keycode = KEY_ESCAPE
+	get_viewport().push_input(escape)
+	_expect(menu.visible and not controls.visible, "Escape закрывает экран управления")
+
+	main.set("map_id", &"missing_map")
+	start.pressed.emit()
+	await GameManager.state_changed
+	_expect(GameManager.state == GameManager.GameState.MENU and not start.disabled
+		and menu.get_node("%LoadingError").visible and main.get_node("WorldManager").get_child_count() == 0,
+		"Сбой загрузки возвращает в меню и разблокирует запуск")
+	main.set("map_id", &"map_01")
+
+
+func _expect_bound_key(action: StringName, key: Key) -> void:
+	var event := InputEventKey.new()
+	event.keycode = key
+	event.physical_keycode = key
+	event.pressed = true
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+	_expect(Input.is_action_pressed(action), "Клавиша %s активирует %s" % [OS.get_keycode_string(key), action])
+	var release := event.duplicate() as InputEventKey
+	release.pressed = false
+	Input.parse_input_event(release)
+	Input.flush_buffered_events()
+
+
+func _expect_panel_fits(screen: Control) -> void:
+	var panel := screen.get_node("Panel") as PanelContainer
+	_expect(Rect2(Vector2.ZERO, screen.size).encloses(panel.get_rect()),
+		"Панель %s помещается в окне" % screen.name)
+
+
+func _test_restarts(main: Node, spawn: Vector3, state_connections_in_menu: int) -> void:
+	var world := main.get_node("WorldManager") as WorldManager
+	var score := main.get_node("ScoreManager") as ScoreManager
+	var hud := main.get_node("HUD") as HUDController
+	var finish := main.get_node("FinishScreen") as FinishScreen
+	var retry := finish.get_node("%RetryButton") as Button
+	var menu := finish.get_node("%MenuButton") as Button
+	var world_signal_connections := world.get_signal_connection_list(&"checkpoint_entered").size()
+	var captures: Array[int] = []
+	score.checkpoint_captured.connect(func(id: int, _count: int) -> void: captures.append(id))
+
+	for attempt in 3:
+		var old_world_id := world.get_child(0).get_instance_id()
+		captures.clear()
+		retry.pressed.emit()
+		_expect(GameManager.state == GameManager.GameState.LOADING
+			and not GameManager.restart_game() and GameManager.get_elapsed_seconds() == 0.0
+			and GameManager.results == null and score.captured_count == 0 and not finish.visible,
+			"Повтор %d сбрасывает время, результат и счёт до загрузки" % (attempt + 1))
+		await GameManager.state_changed
+		await _wait_for_physics()
+		var forest := world.get_node_or_null("Forest") as ForestMap
+		_expect(GameManager.state == GameManager.GameState.PLAYING and world.get_child_count() == 1
+			and forest != null and not is_instance_id_valid(old_world_id), "Старая карта удалена")
+		if forest == null:
+			return
+		var player := forest.get_node("Player") as OrienteeringPlayer
+		var checkpoints := forest.get_node("Checkpoints")
+		player.set_physics_process(false)
+		_expect(player.position.distance_to(spawn) < 0.2
+			and forest.find_children("*", "CharacterBody3D", true, false).size() == 1,
+			"Один игрок находится на старте")
+		_expect(checkpoints.get_child_count() == ROUTE_SIZE
+			and GameManager.state_changed.get_connections().size() == state_connections_in_menu + 1
+			and world.get_signal_connection_list(&"checkpoint_entered").size() == world_signal_connections,
+			"Число КП и подключений сигналов одинаково на каждой попытке")
+		var minimap := hud.get_node("%Minimap") as MinimapWidget
+		_expect(hud.visible and hud.get_node("%CheckpointProgress").text == "КП: 0 / 8"
+			and hud.get_node("%NextCheckpoint").text.ends_with("1")
+			and hud.get_node("%ElapsedTime").text == "00:00"
+			and not hud.get_node("%CheckpointHint").visible
+			and not hud.get_node("%BoundaryHint").visible and minimap._captured_checkpoints.is_empty(),
+			"HUD и отметки миникарты сброшены")
+		for node in checkpoints.get_children():
+			var checkpoint := node as Checkpoint
+			_expect(checkpoint.get_node("Number").text == "КП %d" % checkpoint.checkpoint_id
+				and checkpoint.player_entered.get_connections().size() == 1,
+				"КП имеет исходную метку и одно подключение")
+			player.position = checkpoint.position
+			await _wait_for_physics()
+		_expect(captures == range(1, ROUTE_SIZE + 1) and finish.visible
+			and GameManager.state == GameManager.GameState.FINISHED, "Каждый КП засчитан один раз")
+
+	menu.pressed.emit()
 	await _wait_for_physics()
-	_expect(score.captured_count == 0 and score.expected_checkpoint_id == 1,
-		"Перезапуск карты сбрасывает прогресс")
-	_expect(progress.text == "КП: 0 / 8" and next.text.ends_with("1")
-		and elapsed.text == "00:00" and not hint.visible, "HUD сбрасывается при перезапуске")
-	var restarted_player := world.get_node_or_null("Forest/Player") as OrienteeringPlayer
-	_expect(restarted_player != null and restarted_player.position.distance_to(start) < 0.2,
-		"Перезапуск возвращает игрока на старт")
+	_expect(GameManager.state == GameManager.GameState.MENU and main.get_node("MainMenu").visible
+		and not finish.visible and not hud.visible and world.get_child_count() == 0
+		and GameManager.state_changed.get_connections().size() == state_connections_in_menu
+		and GameManager.results == null and GameManager.get_elapsed_seconds() == 0.0,
+		"Главное меню завершает цикл и очищает мир, сигналы, время и результат")
 
 
 func _test_navigation(hud: HUDController, player: OrienteeringPlayer) -> void:

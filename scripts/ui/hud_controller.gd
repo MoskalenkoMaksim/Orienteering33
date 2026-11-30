@@ -14,6 +14,12 @@ extends CanvasLayer
 @onready var _controls_hint_timer: Timer = %ControlsHintTimer
 
 
+func reset_attempt() -> void:
+	show_elapsed_time(0)
+	_compass.set_heading(Vector2.UP)
+	_minimap.set_map(Rect2(), null, [])
+
+
 func show_session_state(_previous: GameManager.GameState, state: GameManager.GameState) -> void:
 	visible = state == GameManager.GameState.PLAYING
 	_clear_checkpoint_hint()

@@ -5,13 +5,17 @@ extends Node
 @onready var _world: WorldManager = $WorldManager
 @onready var _score: ScoreManager = $ScoreManager
 @onready var _timer: TimerService = $TimerService
-@onready var _menu: CenterContainer = $MainMenu
+@onready var _screen_background: ColorRect = $ScreenBackground
+@onready var _menu: MainMenu = $MainMenu
+@onready var _controls: Control = $ControlsScreen
+@onready var _finish: FinishScreen = $FinishScreen
 @onready var _hud: HUDController = $HUD
 
 
 func _ready() -> void:
 	GameManager.bind_session_services(_score, _timer)
 	GameManager.state_changed.connect(_on_state_changed)
+	GameManager.controls_visibility_changed.connect(_on_controls_visibility_changed)
 	GameManager.state_changed.connect(_hud.show_session_state)
 	_world.boundary_contact_changed.connect(_hud.show_boundary_hint)
 	_world.minimap_loaded.connect(_hud.show_minimap)
@@ -24,17 +28,39 @@ func _ready() -> void:
 	_score.wrong_order.connect(_hud.show_checkpoint_order_hint)
 	_score.all_checkpoints_captured.connect(GameManager.finish_game)
 	_timer.elapsed_second_changed.connect(_hud.show_elapsed_time)
+	_menu.focus_start.call_deferred()
 
 
 func _on_state_changed(_previous: GameManager.GameState, state: GameManager.GameState) -> void:
+	_screen_background.visible = state != GameManager.GameState.PLAYING
+	_menu.visible = state == GameManager.GameState.MENU or state == GameManager.GameState.LOADING
+	_menu.set_loading(state == GameManager.GameState.LOADING)
+	if state != GameManager.GameState.FINISHED:
+		_finish.hide()
 	if state == GameManager.GameState.LOADING:
-		_load_map.call_deferred()
+		_hud.reset_attempt()
+		_load_attempt.call_deferred()
 	elif state == GameManager.GameState.MENU:
+		_menu.focus_start()
 		_world.reset()
 		_score.reset()
+		_hud.reset_attempt()
+	elif state == GameManager.GameState.FINISHED:
+		_finish.show_results(GameManager.results)
 
 
-func _load_map() -> void:
+func _on_controls_visibility_changed(controls_visible: bool) -> void:
+	_menu.visible = not controls_visible
+	_controls.visible = controls_visible
+	if not controls_visible:
+		_menu.focus_controls()
+
+
+func _load_attempt() -> void:
+	_world.reset()
+	# Даём экрану загрузки кадр отрисовки перед синхронной сборкой мира.
+	await get_tree().process_frame
+	await get_tree().process_frame
 	if GameManager.state != GameManager.GameState.LOADING:
 		return
 	var result := _world.load_map(map_id)

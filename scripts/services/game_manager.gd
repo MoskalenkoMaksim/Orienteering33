@@ -2,6 +2,7 @@ extends Node
 ## Управляет состоянием игровой сессии.
 
 signal state_changed(previous_state: GameState, new_state: GameState)
+signal controls_visibility_changed(visible: bool)
 
 enum GameState { MENU, LOADING, PLAYING, FINISHED }
 
@@ -18,6 +19,7 @@ var results: ScoreResults:
 		return _results
 
 var _state: GameState = GameState.MENU
+var _controls_visible := false
 var _score: ScoreManager
 var _timer: TimerService
 var _results: ScoreResults
@@ -33,14 +35,40 @@ func get_elapsed_seconds() -> float:
 
 
 func start_game() -> bool:
-	if is_starting or (_state != GameState.MENU and _state != GameState.FINISHED):
+	if _controls_visible or (_state != GameState.MENU and _state != GameState.FINISHED):
 		return false
 	if not is_instance_valid(_score) or not is_instance_valid(_timer):
 		return false
 	_timer.reset()
+	_score.reset()
 	_results = null
 	_change_state(GameState.LOADING)
 	return true
+
+
+func restart_game() -> bool:
+	return _state == GameState.FINISHED and start_game()
+
+
+func show_controls() -> bool:
+	if _state != GameState.MENU or _controls_visible:
+		return false
+	_controls_visible = true
+	controls_visibility_changed.emit(true)
+	return true
+
+
+func close_controls() -> bool:
+	if not _controls_visible:
+		return false
+	_controls_visible = false
+	controls_visibility_changed.emit(false)
+	return true
+
+
+func quit_game() -> void:
+	if _state == GameState.FINISHED or (_state == GameState.MENU and not _controls_visible):
+		get_tree().quit()
 
 
 func complete_loading(success: bool) -> bool:
