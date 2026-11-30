@@ -2,6 +2,8 @@ class_name MapConfig
 extends RefCounted
 ## Координаты X/Z в метрах. Высота точек определяется поверхностью карты.
 
+const REQUIRED_CHECKPOINT_COUNT := 8
+
 var map_id: StringName
 var bounds: Rect2
 var start: Vector2

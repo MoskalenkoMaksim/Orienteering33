@@ -45,3 +45,15 @@ func try_capture(checkpoint_id: int) -> CaptureResult:
 
 func reset() -> void:
 	_captured_count = 0
+
+
+func can_finish() -> bool:
+	return _checkpoint_count == MapConfig.REQUIRED_CHECKPOINT_COUNT and _captured_count == _checkpoint_count
+
+
+func build_results(elapsed_seconds: float) -> ScoreResults:
+	var results := ScoreResults.new()
+	results.elapsed_seconds = elapsed_seconds
+	for index in _checkpoint_count:
+		results.checkpoint_statuses.append(index < _captured_count)
+	return results

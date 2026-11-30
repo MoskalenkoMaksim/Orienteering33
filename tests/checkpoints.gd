@@ -28,7 +28,7 @@ func _ready() -> void:
 	await _test_map_triggers()
 
 	if _failures == 0:
-		print("Ф7: четыре проверки ScoreManager и проверка триггеров пройдены.")
+		print("Ф7–Ф10: проверки порядка КП, таймера сессии, финиша и перезапуска пройдены.")
 	get_tree().quit(0 if _failures == 0 else 1)
 
 
@@ -87,7 +87,9 @@ func _test_reset() -> void:
 func _test_map_triggers() -> void:
 	var main := MAIN_SCENE.instantiate()
 	add_child(main)
-	GameManager.start_game()
+	_expect(GameManager.start_game(), "Запуск игры принят")
+	_expect(GameManager.state == GameManager.GameState.LOADING
+		and GameManager.get_elapsed_seconds() == 0.0, "В LOADING таймер ещё не запущен")
 	await _wait_for_physics()
 	var world := main.get_node("WorldManager") as WorldManager
 	var score := main.get_node("ScoreManager") as ScoreManager
@@ -100,12 +102,25 @@ func _test_map_triggers() -> void:
 	var player := forest.get_node("Player") as OrienteeringPlayer
 	var progress := main.get_node("MainMenu/PlayOverlay/CheckpointProgress") as Label
 	var hint := main.get_node("MainMenu/PlayOverlay/CheckpointHint") as Label
+	var elapsed := main.get_node("MainMenu/PlayOverlay/ElapsedTime") as Label
+	var summary := main.get_node("MainMenu/Panel/FinishSummary") as Label
 	player.set_physics_process(false)
 	var start := player.position
 	_expect(checkpoints.get_child_count() == ROUTE_SIZE, "Загружены восемь триггеров")
 	_expect(progress.visible and progress.text == "КП: 0 / 8", "HUD показывает начальный счёт")
 	if checkpoints.get_child_count() != ROUTE_SIZE:
 		return
+
+	var finish := forest.get_node("Finish") as Node3D
+	var before_finish := GameManager.get_elapsed_seconds()
+	_expect(elapsed.visible and before_finish > 0.0, "После загрузки в PLAYING виден работающий таймер")
+	player.position = finish.position
+	await _wait_for_physics()
+	_expect(GameManager.state == GameManager.GameState.PLAYING and GameManager.results == null
+		and GameManager.get_elapsed_seconds() > before_finish and score.captured_count == 0,
+		"Ранний вход в зону финиша сохраняет PLAYING, счёт и ход таймера")
+	_expect(hint.visible and hint.text.begins_with("Финиш закрыт"), "Зона финиша сообщает об отказе")
+	_expect(not GameManager.finish_game(), "Прямой запрос преждевременного финиша отклонён")
 
 	var second := checkpoints.get_child(1) as Checkpoint
 	player.position = second.position
@@ -123,16 +138,36 @@ func _test_map_triggers() -> void:
 		_expect(score.captured_count == index + 1, "Вход игрока в Area3D засчитывает КП")
 		var number := checkpoint.get_node("Number") as Label3D
 		_expect(number.text.ends_with("✓"), "Взятый КП получает визуальную отметку")
+		if index < ROUTE_SIZE - 1:
+			_expect(GameManager.state == GameManager.GameState.PLAYING, "До КП 8 игра продолжается")
+		if index == ROUTE_SIZE - 2:
+			player.position = finish.position
+			await _wait_for_physics()
+			_expect(GameManager.state == GameManager.GameState.PLAYING and GameManager.results == null
+				and score.captured_count == ROUTE_SIZE - 1 and hint.text.ends_with("8"),
+				"Финиш закрыт и после семи КП")
 
-	_expect(progress.text == "КП: 8 / 8" and hint.visible and hint.text == "Все контрольные пункты взяты",
-		"HUD показывает завершение дистанции")
-	player.position = second.position
+	_expect(GameManager.state == GameManager.GameState.FINISHED, "КП 8 автоматически завершает дистанцию")
+	var results := GameManager.results
+	_expect(results != null, "Результат сохранён перед переходом в FINISHED")
+	if results == null:
+		return
+	var stopped_time := results.elapsed_seconds
+	_expect(stopped_time > before_finish
+		and results.checkpoint_statuses == [true, true, true, true, true, true, true, true],
+		"Результат содержит итоговое время и статусы восьми КП")
+	_expect(summary.visible and not elapsed.visible
+		and summary.text.begins_with("Итоговое время: " + TimerService.format_time(stopped_time))
+		and summary.text.ends_with("КП 8 — взят"), "Экран финиша показывает время и статусы КП")
+	player.position = finish.position
 	await _wait_for_physics()
-	_expect(score.captured_count == ROUTE_SIZE and hint.text == "Все контрольные пункты взяты",
-		"Повторный вход в КП сохраняет завершённую дистанцию")
+	_expect(not GameManager.finish_game() and GameManager.results == results
+		and GameManager.get_elapsed_seconds() == stopped_time, "Повторный финиш сохраняет результат и время")
 
-	GameManager.finish_game()
-	GameManager.start_game()
+	_expect(GameManager.start_game(), "Перезапуск после финиша доступен")
+	_expect(GameManager.state == GameManager.GameState.LOADING
+		and GameManager.get_elapsed_seconds() == 0.0 and GameManager.results == null,
+		"При перезапуске время и результат очищаются до загрузки")
 	await _wait_for_physics()
 	_expect(score.captured_count == 0 and score.expected_checkpoint_id == 1,
 		"Перезапуск карты сбрасывает прогресс")

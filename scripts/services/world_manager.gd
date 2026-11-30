@@ -4,6 +4,7 @@ extends Node3D
 
 signal boundary_contact_changed(touching: bool)
 signal checkpoint_entered(checkpoint_id: int)
+signal finish_entered
 
 const MAP_DIRECTORY := "res://data/maps/"
 const PLAYER_SCENE := preload("res://scenes/player/Player.tscn")
@@ -42,6 +43,7 @@ func load_map(map_id: StringName) -> Error:
 	var world := FOREST_SCENE.instantiate() as ForestMap
 	world.build(config)
 	_add_checkpoints(world, config.checkpoints)
+	_add_finish_trigger(world.get_node("Finish"))
 	var player := PLAYER_SCENE.instantiate() as OrienteeringPlayer
 	player.position = world.get_node("Start").position + Vector3.UP * 0.05
 	player.boundary_contact_changed.connect(boundary_contact_changed.emit)
@@ -80,6 +82,28 @@ func _add_checkpoints(world: ForestMap, positions: Array[Vector2]) -> void:
 		checkpoints.add_child(checkpoint)
 
 
+func _add_finish_trigger(marker: Node3D) -> void:
+	var trigger := Area3D.new()
+	trigger.name = "FinishTrigger"
+	trigger.collision_layer = 0
+	trigger.monitorable = false
+
+	var zone := CylinderShape3D.new()
+	zone.radius = 1.8
+	zone.height = 3.0
+	var collision := CollisionShape3D.new()
+	collision.shape = zone
+	collision.position.y = 0.9
+	trigger.add_child(collision)
+	trigger.body_entered.connect(_on_finish_body_entered)
+	marker.add_child(trigger)
+
+
+func _on_finish_body_entered(body: Node3D) -> void:
+	if body is OrienteeringPlayer:
+		finish_entered.emit()
+
+
 func _read_config(data: Dictionary, map_id: StringName) -> MapConfig:
 	var config := MapConfig.new()
 	config.map_id = map_id
@@ -103,7 +127,7 @@ func _read_config(data: Dictionary, map_id: StringName) -> MapConfig:
 		config.set(field, Vector2(point[0], point[1]))
 
 	var checkpoints: Variant = data.get("checkpoints")
-	if not checkpoints is Array or checkpoints.is_empty():
+	if not checkpoints is Array or checkpoints.size() != MapConfig.REQUIRED_CHECKPOINT_COUNT:
 		return _invalid_field("checkpoints")
 	for index in checkpoints.size():
 		var entry: Variant = checkpoints[index]

@@ -4,16 +4,19 @@ extends Node
 
 @onready var _world: WorldManager = $WorldManager
 @onready var _score: ScoreManager = $ScoreManager
+@onready var _timer: TimerService = $TimerService
 @onready var _menu: CenterContainer = $MainMenu
 
 
 func _ready() -> void:
+	GameManager.bind_session_services(_score, _timer)
 	GameManager.state_changed.connect(_on_state_changed)
 	_world.boundary_contact_changed.connect(_menu.show_boundary_hint)
 	_world.checkpoint_entered.connect(_on_checkpoint_entered)
+	_world.finish_entered.connect(_on_finish_entered)
 	_score.checkpoint_captured.connect(_on_checkpoint_captured)
 	_score.wrong_order.connect(_menu.show_checkpoint_order_hint)
-	_score.all_checkpoints_captured.connect(_menu.show_course_complete)
+	_score.all_checkpoints_captured.connect(GameManager.finish_game)
 
 
 func _on_state_changed(_previous: GameManager.GameState, state: GameManager.GameState) -> void:
@@ -46,3 +49,8 @@ func _on_checkpoint_entered(checkpoint_id: int) -> void:
 func _on_checkpoint_captured(checkpoint_id: int, captured_count: int) -> void:
 	_world.show_checkpoint_captured(checkpoint_id)
 	_menu.show_checkpoint_progress(captured_count, _world.map_config.checkpoints.size())
+
+
+func _on_finish_entered() -> void:
+	if GameManager.state == GameManager.GameState.PLAYING and not GameManager.finish_game():
+		_menu.show_finish_locked_hint(_score.expected_checkpoint_id)
