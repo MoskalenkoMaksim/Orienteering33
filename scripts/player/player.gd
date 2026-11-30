@@ -2,6 +2,7 @@ class_name OrienteeringPlayer
 extends CharacterBody3D
 
 signal boundary_contact_changed(touching: bool)
+signal navigation_updated(world_position: Vector3, view_forward: Vector3)
 
 @export var walk_speed: float = 4.0
 @export var run_speed: float = 7.0
@@ -10,6 +11,11 @@ signal boundary_contact_changed(touching: bool)
 @onready var _visual: Node3D = $Visual
 
 var _touching_boundary := false
+
+
+func _process(_delta: float) -> void:
+	if GameManager.state == GameManager.GameState.PLAYING:
+		navigation_updated.emit(global_position, -_camera_controller.global_basis.z)
 
 
 func _physics_process(delta: float) -> void:

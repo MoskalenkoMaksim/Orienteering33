@@ -28,7 +28,7 @@ func _ready() -> void:
 	await _test_map_triggers()
 
 	if _failures == 0:
-		print("Ф7–Ф10: проверки порядка КП, таймера сессии, финиша и перезапуска пройдены.")
+		print("Ф5–Ф10: проверки HUD, КП, таймера, финиша и перезапуска пройдены.")
 	get_tree().quit(0 if _failures == 0 else 1)
 
 
@@ -100,20 +100,28 @@ func _test_map_triggers() -> void:
 
 	var checkpoints := forest.get_node("Checkpoints")
 	var player := forest.get_node("Player") as OrienteeringPlayer
-	var progress := main.get_node("MainMenu/PlayOverlay/CheckpointProgress") as Label
-	var hint := main.get_node("MainMenu/PlayOverlay/CheckpointHint") as Label
-	var elapsed := main.get_node("MainMenu/PlayOverlay/ElapsedTime") as Label
+	var hud := main.get_node("HUD") as HUDController
+	var progress := hud.get_node("%CheckpointProgress") as Label
+	var next := hud.get_node("%NextCheckpoint") as Label
+	var hint := hud.get_node("%CheckpointHint") as Label
+	var elapsed := hud.get_node("%ElapsedTime") as Label
 	var summary := main.get_node("MainMenu/Panel/FinishSummary") as Label
 	player.set_physics_process(false)
 	var start := player.position
 	_expect(checkpoints.get_child_count() == ROUTE_SIZE, "Загружены восемь триггеров")
-	_expect(progress.visible and progress.text == "КП: 0 / 8", "HUD показывает начальный счёт")
+	_expect(hud.visible and progress.text == "КП: 0 / 8" and next.text.ends_with("1"),
+		"HUD показывает начальный счёт и номер первого КП")
+	_expect((hud.get_node("%ControlsHint") as Label).visible, "На старте видна подсказка управления")
 	if checkpoints.get_child_count() != ROUTE_SIZE:
 		return
 
+	await _test_navigation(hud, player)
+	await _test_hud_layout(hud)
 	var finish := forest.get_node("Finish") as Node3D
 	var before_finish := GameManager.get_elapsed_seconds()
 	_expect(elapsed.visible and before_finish > 0.0, "После загрузки в PLAYING виден работающий таймер")
+	await get_tree().create_timer(1.05).timeout
+	_expect(elapsed.text != "00:00", "HUD обновляет секунды от TimerService")
 	player.position = finish.position
 	await _wait_for_physics()
 	_expect(GameManager.state == GameManager.GameState.PLAYING and GameManager.results == null
@@ -125,7 +133,8 @@ func _test_map_triggers() -> void:
 	var second := checkpoints.get_child(1) as Checkpoint
 	player.position = second.position
 	await _wait_for_physics()
-	_expect(score.captured_count == 0 and hint.visible and hint.text.ends_with("1"),
+	_expect(score.captured_count == 0 and progress.text == "КП: 0 / 8"
+		and hint.visible and hint.text.begins_with("Не по порядку") and hint.text.ends_with("1"),
 		"Вход в КП 2 первым показывает подсказку и сохраняет счёт")
 
 	for index in checkpoints.get_child_count():
@@ -138,8 +147,11 @@ func _test_map_triggers() -> void:
 		_expect(score.captured_count == index + 1, "Вход игрока в Area3D засчитывает КП")
 		var number := checkpoint.get_node("Number") as Label3D
 		_expect(number.text.ends_with("✓"), "Взятый КП получает визуальную отметку")
+		var minimap := hud.get_node("%Minimap") as MinimapWidget
+		_expect(minimap._captured_checkpoints.has(index + 1), "Взятый КП отмечен на миникарте")
 		if index < ROUTE_SIZE - 1:
 			_expect(GameManager.state == GameManager.GameState.PLAYING, "До КП 8 игра продолжается")
+			_expect(next.text.ends_with(str(index + 2)), "HUD показывает следующий номер КП")
 		if index == ROUTE_SIZE - 2:
 			player.position = finish.position
 			await _wait_for_physics()
@@ -156,7 +168,7 @@ func _test_map_triggers() -> void:
 	_expect(stopped_time > before_finish
 		and results.checkpoint_statuses == [true, true, true, true, true, true, true, true],
 		"Результат содержит итоговое время и статусы восьми КП")
-	_expect(summary.visible and not elapsed.visible
+	_expect(summary.visible and not hud.visible
 		and summary.text.begins_with("Итоговое время: " + TimerService.format_time(stopped_time))
 		and summary.text.ends_with("КП 8 — взят"), "Экран финиша показывает время и статусы КП")
 	player.position = finish.position
@@ -171,10 +183,84 @@ func _test_map_triggers() -> void:
 	await _wait_for_physics()
 	_expect(score.captured_count == 0 and score.expected_checkpoint_id == 1,
 		"Перезапуск карты сбрасывает прогресс")
-	_expect(progress.text == "КП: 0 / 8" and not hint.visible, "HUD сбрасывается при перезапуске")
+	_expect(progress.text == "КП: 0 / 8" and next.text.ends_with("1")
+		and elapsed.text == "00:00" and not hint.visible, "HUD сбрасывается при перезапуске")
 	var restarted_player := world.get_node_or_null("Forest/Player") as OrienteeringPlayer
 	_expect(restarted_player != null and restarted_player.position.distance_to(start) < 0.2,
 		"Перезапуск возвращает игрока на старт")
+
+
+func _test_navigation(hud: HUDController, player: OrienteeringPlayer) -> void:
+	var compass := hud.get_node("%Compass") as CompassWidget
+	var minimap := hud.get_node("%Minimap") as MinimapWidget
+	var camera := player.get_node("CameraController") as Node3D
+	var start := player.position
+	var start_yaw := camera.rotation.y
+	var directions := [Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT]
+	var north_on_dial := [Vector2.UP, Vector2.LEFT, Vector2.DOWN, Vector2.RIGHT]
+	for index in directions.size():
+		camera.rotation.y = -index * PI / 2.0
+		await _wait_for_navigation()
+		_expect(compass._heading.is_equal_approx(directions[index]),
+			"Камера передаёт компасу направление %s" % directions[index])
+		_expect(CompassWidget.north_in_view(compass._heading).is_equal_approx(north_on_dial[index]),
+			"Стрелка указывает север при направлении взгляда %s" % directions[index])
+
+	var positions := [Vector2(30, 408), Vector2(-500, -500), Vector2(500, -500),
+		Vector2(-500, 500), Vector2(500, 500), Vector2(25, 280), Vector2.ZERO]
+	var expected_uv := [Vector2(0.53, 0.908), Vector2.ZERO, Vector2.RIGHT,
+		Vector2.DOWN, Vector2.ONE, Vector2(0.525, 0.78), Vector2(0.5, 0.5)]
+	for index in positions.size():
+		var point: Vector2 = positions[index]
+		# Над зоной триггера, чтобы проверить проекцию независимо от взятия КП.
+		player.position = Vector3(point.x, 100, point.y)
+		await _wait_for_navigation()
+		_expect(minimap._has_player_pose and minimap._player_position.is_equal_approx(point),
+			"Миникарта получает положение игрока %s" % point)
+		_expect(minimap.map_to_local(minimap._player_position).is_equal_approx(
+			expected_uv[index] * minimap.size), "Маркер совпадает с точкой PNG для %s" % point)
+	player.position = start
+	camera.rotation.y = start_yaw
+
+	var test_map := MinimapWidget.new()
+	add_child(test_map)
+	var texture := ImageTexture.create_from_image(Image.create_empty(200, 100, false, Image.FORMAT_RGB8))
+	test_map.set_map(Rect2(-80, 120, 200, 100), texture, [])
+	test_map.size = Vector2(300, 240)
+	_expect(test_map.map_to_local(Vector2(-80, 120)).is_equal_approx(Vector2(0, 45)),
+		"Несимметричные границы и отступ сверху учитываются")
+	test_map.size = Vector2(240, 100)
+	_expect(test_map.map_to_local(Vector2(120, 220)).is_equal_approx(Vector2(220, 100)),
+		"После изменения размера маркер учитывает боковое поле")
+	test_map.queue_free()
+
+
+func _test_hud_layout(hud: HUDController) -> void:
+	var window := get_window()
+	var initial_size := window.size
+	for resolution in [Vector2i(800, 600), Vector2i(1920, 1080), Vector2i(2560, 1080)]:
+		window.size = resolution
+		await _wait_for_navigation()
+		_expect(window.size == resolution, "Установлен размер окна %s" % resolution)
+		var layout := hud.get_node("Layout") as Control
+		var status := layout.get_node("Status") as Control
+		var map_panel := layout.get_node("MapPanel") as Control
+		var minimap := hud.get_node("%Minimap") as MinimapWidget
+		var hud_rect := Rect2(Vector2.ZERO, layout.size)
+		_expect(hud_rect.encloses(status.get_rect()) and hud_rect.encloses(map_panel.get_rect())
+			and not status.get_rect().intersects(map_panel.get_rect()),
+			"Панели HUD помещаются в окне %s" % resolution)
+		var map_on_screen := window.get_final_transform() * minimap.get_global_transform_with_canvas() \
+			* Rect2(Vector2.ZERO, minimap.size)
+		var scale_factor := minf(resolution.x / 1152.0, resolution.y / 648.0)
+		_expect(map_on_screen.size.distance_to(Vector2.ONE * 260.0 * scale_factor) < 1.0,
+			"Миникарта масштабируется равномерно при %s (факт: %s)" % [resolution, map_on_screen.size])
+	window.size = initial_size
+
+
+func _wait_for_navigation() -> void:
+	await get_tree().process_frame
+	await get_tree().process_frame
 
 
 func _start_route() -> void:

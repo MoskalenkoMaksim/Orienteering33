@@ -5,6 +5,7 @@ extends Node
 signal checkpoint_captured(checkpoint_id: int, captured_count: int)
 signal wrong_order(checkpoint_id: int, expected_checkpoint_id: int)
 signal all_checkpoints_captured
+signal progress_changed(captured_count: int, total_count: int, expected_checkpoint_id: int)
 
 enum CaptureResult { CAPTURED, ALREADY, WRONG_ORDER }
 
@@ -38,6 +39,7 @@ func try_capture(checkpoint_id: int) -> CaptureResult:
 	_captured_count += 1
 	var route_completed := _captured_count == _checkpoint_count
 	checkpoint_captured.emit(checkpoint_id, _captured_count)
+	progress_changed.emit(_captured_count, _checkpoint_count, expected_checkpoint_id)
 	if route_completed:
 		all_checkpoints_captured.emit()
 	return CaptureResult.CAPTURED
@@ -45,6 +47,7 @@ func try_capture(checkpoint_id: int) -> CaptureResult:
 
 func reset() -> void:
 	_captured_count = 0
+	progress_changed.emit(_captured_count, _checkpoint_count, expected_checkpoint_id)
 
 
 func can_finish() -> bool:

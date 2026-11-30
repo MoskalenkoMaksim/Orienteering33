@@ -5,8 +5,12 @@ extends Node3D
 signal boundary_contact_changed(touching: bool)
 signal checkpoint_entered(checkpoint_id: int)
 signal finish_entered
+signal minimap_loaded(bounds: Rect2, texture: Texture2D, checkpoints: Array[Vector2])
+signal navigation_updated(map_position: Vector2, view_heading: Vector2)
 
 const MAP_DIRECTORY := "res://data/maps/"
+# PNG с тем же идентификатором покрывает bounds целиком: X вправо, Z вниз.
+const MINIMAP_DIRECTORY := "res://assets/maps/"
 const PLAYER_SCENE := preload("res://scenes/player/Player.tscn")
 const FOREST_SCENE := preload("res://scenes/world/forest.tscn")
 const CHECKPOINT_SCENE := preload("res://scenes/world/Checkpoint.tscn")
@@ -40,6 +44,13 @@ func load_map(map_id: StringName) -> Error:
 		last_error = "%s — %s" % [path, last_error]
 		return ERR_INVALID_DATA
 
+	var minimap_path := MINIMAP_DIRECTORY.path_join(String(map_id) + ".png")
+	if not ResourceLoader.exists(minimap_path, "Texture2D"):
+		return _fail(ERR_FILE_NOT_FOUND, "%s недоступна." % minimap_path)
+	var minimap := load(minimap_path) as Texture2D
+	if minimap == null:
+		return _fail(ERR_INVALID_DATA, "%s — ошибка загрузки текстуры." % minimap_path)
+
 	var world := FOREST_SCENE.instantiate() as ForestMap
 	world.build(config)
 	_add_checkpoints(world, config.checkpoints)
@@ -47,13 +58,22 @@ func load_map(map_id: StringName) -> Error:
 	var player := PLAYER_SCENE.instantiate() as OrienteeringPlayer
 	player.position = world.get_node("Start").position + Vector3.UP * 0.05
 	player.boundary_contact_changed.connect(boundary_contact_changed.emit)
+	player.navigation_updated.connect(_on_player_navigation_updated)
 	world.add_child(player)
 
 	reset()
 	_world = world
 	map_config = config
 	add_child(_world)
+	minimap_loaded.emit(config.bounds, minimap, config.checkpoints)
 	return OK
+
+
+func _on_player_navigation_updated(world_position: Vector3, view_forward: Vector3) -> void:
+	var map_position := _world.to_local(world_position)
+	var map_forward := _world.global_basis.inverse() * view_forward
+	navigation_updated.emit(Vector2(map_position.x, map_position.z),
+		Vector2(map_forward.x, map_forward.z).normalized())
 
 
 func reset() -> void:

@@ -2,24 +2,47 @@ class_name TimerService
 extends Node
 ## Измеряет длительность игровой сессии монотонными часами.
 
+signal elapsed_second_changed(elapsed_seconds: int)
+
 var _started_at_usec := -1
 var _elapsed_usec := 0
+var _elapsed_second := 0
+
+
+func _ready() -> void:
+	set_process(_started_at_usec != -1)
+
+
+func _process(_delta: float) -> void:
+	_publish_elapsed_second()
 
 
 func start() -> void:
 	if _started_at_usec == -1:
 		_started_at_usec = Time.get_ticks_usec()
+		set_process(true)
 
 
 func stop() -> void:
 	if _started_at_usec != -1:
 		_elapsed_usec += Time.get_ticks_usec() - _started_at_usec
 		_started_at_usec = -1
+		set_process(false)
+		_publish_elapsed_second()
 
 
 func reset() -> void:
 	_started_at_usec = -1
 	_elapsed_usec = 0
+	set_process(false)
+	_publish_elapsed_second()
+
+
+func _publish_elapsed_second() -> void:
+	var seconds := floori(get_elapsed_seconds())
+	if seconds != _elapsed_second:
+		_elapsed_second = seconds
+		elapsed_second_changed.emit(seconds)
 
 
 func get_elapsed_seconds() -> float:
