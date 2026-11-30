@@ -1,0 +1,26 @@
+extends CharacterBody3D
+
+@export var walk_speed: float = 4.0
+@export var run_speed: float = 7.0
+
+@onready var _camera_controller: Node3D = $CameraController
+@onready var _visual: Node3D = $Visual
+
+
+func _physics_process(delta: float) -> void:
+	if GameManager.state != GameManager.GameState.PLAYING:
+		velocity = Vector3.ZERO
+		return
+
+	if not is_on_floor():
+		velocity += get_gravity() * delta
+
+	var movement := Input.get_vector(&"move_left", &"move_right", &"move_forward", &"move_backward")
+	var direction := _camera_controller.global_basis * Vector3(movement.x, 0.0, movement.y)
+	var speed := run_speed if Input.is_action_pressed(&"sprint") else walk_speed
+	velocity.x = direction.x * speed
+	velocity.z = direction.z * speed
+
+	if not direction.is_zero_approx():
+		_visual.rotation.y = atan2(-direction.x, -direction.z) - global_rotation.y
+	move_and_slide()

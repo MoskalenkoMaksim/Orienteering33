@@ -1,0 +1,102 @@
+[gd_scene load_steps=11 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/player/Player.tscn" id="1"]
+
+[sub_resource type="Environment" id="Daylight"]
+background_mode = 1
+background_color = Color(0.38, 0.56, 0.67, 1)
+ambient_light_source = 3
+ambient_light_color = Color(0.82, 0.9, 1, 1)
+ambient_light_energy = 0.65
+
+[sub_resource type="StandardMaterial3D" id="GroundMaterial"]
+albedo_color = Color(0.27, 0.4, 0.3, 1)
+
+[sub_resource type="BoxMesh" id="GroundMesh"]
+material = SubResource("GroundMaterial")
+size = Vector3(24, 1, 24)
+
+[sub_resource type="BoxShape3D" id="GroundShape"]
+size = Vector3(24, 1, 24)
+
+[sub_resource type="StandardMaterial3D" id="ObstacleMaterial"]
+albedo_color = Color(0.62, 0.35, 0.19, 1)
+
+[sub_resource type="BoxMesh" id="ObstacleMesh"]
+material = SubResource("ObstacleMaterial")
+size = Vector3(3, 2.8, 1.2)
+
+[sub_resource type="BoxShape3D" id="ObstacleShape"]
+size = Vector3(3, 2.8, 1.2)
+
+[sub_resource type="BoxShape3D" id="BoundaryX"]
+size = Vector3(1, 12, 25)
+
+[sub_resource type="BoxShape3D" id="BoundaryZ"]
+size = Vector3(25, 12, 1)
+
+[node name="MovementTestArea" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Daylight")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-55, -30, 0)
+shadow_enabled = true
+
+[node name="Ground" type="StaticBody3D" parent="."]
+position = Vector3(0, -0.5, 0)
+
+[node name="Mesh" type="MeshInstance3D" parent="Ground"]
+mesh = SubResource("GroundMesh")
+
+[node name="Collision" type="CollisionShape3D" parent="Ground"]
+shape = SubResource("GroundShape")
+
+[node name="Wall" type="StaticBody3D" parent="."]
+position = Vector3(0, 1.4, -5)
+
+[node name="Mesh" type="MeshInstance3D" parent="Wall"]
+mesh = SubResource("ObstacleMesh")
+
+[node name="Collision" type="CollisionShape3D" parent="Wall"]
+shape = SubResource("ObstacleShape")
+
+[node name="BlockLeft" type="StaticBody3D" parent="."]
+position = Vector3(-4, 1.4, -1)
+
+[node name="Mesh" type="MeshInstance3D" parent="BlockLeft"]
+mesh = SubResource("ObstacleMesh")
+
+[node name="Collision" type="CollisionShape3D" parent="BlockLeft"]
+shape = SubResource("ObstacleShape")
+
+[node name="BlockRight" type="StaticBody3D" parent="."]
+position = Vector3(4, 1.4, 4)
+
+[node name="Mesh" type="MeshInstance3D" parent="BlockRight"]
+mesh = SubResource("ObstacleMesh")
+
+[node name="Collision" type="CollisionShape3D" parent="BlockRight"]
+shape = SubResource("ObstacleShape")
+
+[node name="Boundary" type="StaticBody3D" parent="."]
+
+[node name="West" type="CollisionShape3D" parent="Boundary"]
+position = Vector3(-12.5, 5, 0)
+shape = SubResource("BoundaryX")
+
+[node name="East" type="CollisionShape3D" parent="Boundary"]
+position = Vector3(12.5, 5, 0)
+shape = SubResource("BoundaryX")
+
+[node name="North" type="CollisionShape3D" parent="Boundary"]
+position = Vector3(0, 5, -12.5)
+shape = SubResource("BoundaryZ")
+
+[node name="South" type="CollisionShape3D" parent="Boundary"]
+position = Vector3(0, 5, 12.5)
+shape = SubResource("BoundaryZ")
+
+[node name="Player" parent="." instance=ExtResource("1")]
+position = Vector3(0, 0.15, 0)

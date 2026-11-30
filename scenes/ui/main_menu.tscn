@@ -40,11 +40,6 @@ text = "Подтвердить тестовую загрузку"
 layout_mode = 2
 text = "Имитировать ошибку загрузки"
 
-[node name="FinishButton" type="Button" parent="Panel"]
-unique_name_in_owner = true
-layout_mode = 2
-text = "Имитировать финиш"
-
 [node name="MenuButton" type="Button" parent="Panel"]
 unique_name_in_owner = true
 layout_mode = 2
@@ -54,9 +49,17 @@ text = "В меню"
 layout_mode = 2
 text = "Выход"
 
+[node name="TestControls" type="CanvasLayer" parent="."]
+
+[node name="FinishButton" type="Button" parent="TestControls"]
+unique_name_in_owner = true
+offset_left = 16.0
+offset_top = 16.0
+text = "Имитировать финиш (Enter)"
+
 [connection signal="pressed" from="Panel/StartButton" to="." method="_on_start_pressed"]
 [connection signal="pressed" from="Panel/LoadingActions/SuccessButton" to="." method="_on_loading_succeeded"]
 [connection signal="pressed" from="Panel/LoadingActions/FailureButton" to="." method="_on_loading_failed"]
-[connection signal="pressed" from="Panel/FinishButton" to="." method="_on_finish_pressed"]
+[connection signal="pressed" from="TestControls/FinishButton" to="." method="_on_finish_pressed"]
 [connection signal="pressed" from="Panel/MenuButton" to="." method="_on_menu_pressed"]
 [connection signal="pressed" from="Panel/ExitButton" to="." method="_on_exit_pressed"]
