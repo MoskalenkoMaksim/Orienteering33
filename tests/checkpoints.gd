@@ -13,6 +13,13 @@ var _failures := 0
 
 
 func _ready() -> void:
+	var audio_driver := AudioServer.get_driver_name()
+	print("Ф11: driver=%s outputs=%s available=%s" % [audio_driver,
+		AudioServer.get_output_device_list(), AudioManager.available])
+	if audio_driver == "Dummy":
+		_expect(not AudioManager.available, "Драйвер Dummy отключает звуковые эффекты")
+	if not AudioManager.available:
+		_expect(AudioManager.get_child_count() == 0, "Без аудиовыхода плееры не создаются")
 	_score = ScoreManager.new()
 	add_child(_score)
 	_score.checkpoint_captured.connect(func(id: int, count: int) -> void:
@@ -28,7 +35,7 @@ func _ready() -> void:
 	await _test_map_triggers()
 
 	if _failures == 0:
-		print("Ф1, Ф5–Ф10, Ф12: проверки меню, управления, HUD, КП, финиша и перезапуска пройдены.")
+		print("Ф1, Ф5–Ф12: проверки меню, управления, HUD, КП, финиша, звука и перезапуска пройдены.")
 	get_tree().quit(0 if _failures == 0 else 1)
 
 
@@ -103,6 +110,14 @@ func _test_map_triggers() -> void:
 	await _wait_for_physics()
 	var world := main.get_node("WorldManager") as WorldManager
 	var score := main.get_node("ScoreManager") as ScoreManager
+	if AudioManager.available:
+		score.checkpoint_captured.connect(func(_id: int, _count: int) -> void:
+			_expect_audio(&"CheckpointSound"))
+		score.wrong_order.connect(func(_id: int, _expected: int) -> void:
+			_expect_audio(&"WrongOrderSound"))
+		GameManager.state_changed.connect(func(_previous: GameManager.GameState, state: GameManager.GameState) -> void:
+			if state == GameManager.GameState.FINISHED:
+				_expect_audio(&"FinishSound"), CONNECT_ONE_SHOT)
 	var forest := world.get_node_or_null("Forest") as ForestMap
 	_expect(forest != null and GameManager.state == GameManager.GameState.PLAYING, "Карта запустилась")
 	if forest == null:
@@ -400,6 +415,11 @@ func _start_route() -> void:
 func _wait_for_physics() -> void:
 	for frame in 3:
 		await get_tree().physics_frame
+
+
+func _expect_audio(player_name: StringName) -> void:
+	var player := AudioManager.get_node_or_null(NodePath(player_name)) as AudioStreamPlayer
+	_expect(player != null and player.playing, "Ф11: запущен %s" % player_name)
 
 
 func _expect(condition: bool, message: String) -> void:
