@@ -6,8 +6,10 @@ const GRID_STEP := 4.0
 const TRUNK_RADIUS := 0.28
 const TRUNK_HEIGHT := 4.0
 const TRAIL_WIDTH := 5.5
-const GROUND_COLOR := Color("#5e7947")
-const TRAIL_COLOR := Color("#ac8861")
+const MEADOW_COLOR := Color("#647548")
+const MOSS_COLOR := Color("#344d32")
+const VERGE_COLOR := Color("#73674c")
+const TRAIL_COLOR := Color("#927456")
 
 var _bounds: Rect2
 var _cells: Vector2i
@@ -55,10 +57,12 @@ func _build_terrain(config: MapConfig) -> void:
 			var cb := colors[_grid_index(x + 1, z)]
 			var cc := colors[_grid_index(x, z + 1)]
 			var cd := colors[_grid_index(x + 1, z + 1)]
-			_add_face(surface, a, b, c, ca, cb, cc)
-			_add_face(surface, b, d, c, cb, cd, cc)
+			var facet := sin(float(x * 91 + z * 37)) * 0.024
+			_add_face(surface, a, b, c, ca.lightened(facet), cb.lightened(facet), cc.lightened(facet))
+			_add_face(surface, b, d, c, cb.lightened(-facet), cd.lightened(-facet), cc.lightened(-facet))
 	var mesh := surface.commit()
-	_add_mesh(self, "Terrain", mesh, Vector3.ZERO)
+	var terrain := _add_mesh(self, "Terrain", mesh, Vector3.ZERO)
+	terrain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var ground := _static_body("Ground")
 	_add_collision(ground, mesh.create_trimesh_shape(), Vector3.ZERO)
 
@@ -77,10 +81,12 @@ func _ground_color(point: Vector2, trails: Array[PackedVector2Array]) -> Color:
 		for index in range(1, trail.size()):
 			var closest := Geometry2D.get_closest_point_to_segment(point, trail[index - 1], trail[index])
 			distance_squared = minf(distance_squared, point.distance_squared_to(closest))
-	var trail_weight := 1.0 - smoothstep(2.0, TRAIL_WIDTH, sqrt(distance_squared))
-	var variation := 0.91 + 0.07 * sin(point.x * 0.057 + cos(point.y * 0.028))
-	var color := GROUND_COLOR.lerp(TRAIL_COLOR, trail_weight)
-	return Color(color.r * variation, color.g * variation, color.b * variation)
+	var distance := sqrt(distance_squared)
+	var patches := 0.5 + 0.25 * sin(point.x * 0.026 + cos(point.y * 0.035))
+	patches += 0.20 * cos(point.y * 0.062 + point.x * 0.043)
+	var forest_floor := MOSS_COLOR.lerp(MEADOW_COLOR, patches)
+	var verge := forest_floor.lerp(VERGE_COLOR, 1.0 - smoothstep(3.0, 9.0, distance))
+	return verge.lerp(TRAIL_COLOR, 1.0 - smoothstep(2.0, TRAIL_WIDTH, distance))
 
 
 func _grid_index(x: int, z: int) -> int:
@@ -130,16 +136,16 @@ func _build_boundary() -> void:
 func _build_trees(trees: Array[Vector3]) -> void:
 	if trees.is_empty():
 		return
-	var trunk := _cone(TRUNK_RADIUS, 0.19, TRUNK_HEIGHT, Color("#6b472e"))
-	var lower := _cone(2.45, 0.10, 4.8, Color("#315e42"))
-	var upper := _cone(1.75, 0.0, 4.4, Color("#48744b"))
-	lower.material.vertex_color_use_as_albedo = true
-	upper.material.vertex_color_use_as_albedo = true
+	var trunk := _cone(TRUNK_RADIUS, 0.15, TRUNK_HEIGHT, Color("#67503a"))
+	var lower := _faceted_crown(2.55, 4.8)
+	var upper := _faceted_crown(1.65, 4.0)
 	var trunks := _tree_batch("Trunks", trunk, trees.size())
 	var lower_crowns := _tree_batch("LowerCrowns", lower, trees.size())
 	var upper_crowns := _tree_batch("UpperCrowns", upper, trees.size())
+	var understory := _tree_batch("Understory", _faceted_crown(0.65, 0.85), ceili(trees.size() / 7.0))
 	var obstacles := _static_body("TreeCollisions")
 	var shapes_by_scale: Dictionary[float, CylinderShape3D] = {}
+	var shrub_index := 0
 	for index in trees.size():
 		var tree := trees[index]
 		var scale_factor := tree.z
@@ -147,17 +153,52 @@ func _build_trees(trees: Array[Vector3]) -> void:
 		var basis := Basis(Vector3.UP, index * 2.39996).scaled(Vector3.ONE * scale_factor)
 		var trunk_center := base + Vector3.UP * (TRUNK_HEIGHT * 0.5 - 0.08) * scale_factor
 		trunks.set_instance_transform(index, Transform3D(basis, trunk_center))
-		lower_crowns.set_instance_transform(index, Transform3D(basis, base + Vector3.UP * 4.2 * scale_factor))
-		upper_crowns.set_instance_transform(index, Transform3D(basis, base + Vector3.UP * 6.2 * scale_factor))
-		var tint := lerpf(0.71, 1.0, (sin(index * 13.72) + 1.0) * 0.5)
-		lower_crowns.set_instance_color(index, Color(tint, tint, tint))
-		upper_crowns.set_instance_color(index, Color(tint, tint, tint))
+		var variation := (sin(index * 13.72) + 1.0) * 0.5
+		var crown_basis := basis.scaled(Vector3(0.82 + variation * 0.30, 1.14 - variation * 0.25,
+			0.82 + variation * 0.30))
+		lower_crowns.set_instance_transform(index, Transform3D(crown_basis, base + Vector3.UP * 4.2 * scale_factor))
+		var upper_basis := crown_basis.rotated(Vector3.UP, 0.47)
+		upper_crowns.set_instance_transform(index, Transform3D(upper_basis, base + Vector3.UP * 6.04 * scale_factor))
+		lower_crowns.set_instance_color(index, Color("#325542").lerp(Color("#556442"), variation))
+		upper_crowns.set_instance_color(index, Color("#446e50").lerp(Color("#74844d"), variation))
+		if index % 7 == 0:
+			var shrub_point := Vector2(tree.x, tree.y) + Vector2(basis.x.x, basis.x.z) * 1.45
+			shrub_point = shrub_point.clamp(_bounds.position, _bounds.end)
+			var shrub_center := ground_position(shrub_point) + Vector3.UP * 0.33 * scale_factor
+			understory.set_instance_transform(shrub_index, Transform3D(basis, shrub_center))
+			understory.set_instance_color(shrub_index, Color("#637643").lerp(Color("#929455"), variation))
+			shrub_index += 1
 		if not shapes_by_scale.has(scale_factor):
 			var shape := CylinderShape3D.new()
 			shape.radius = TRUNK_RADIUS * scale_factor
 			shape.height = TRUNK_HEIGHT * scale_factor
 			shapes_by_scale[scale_factor] = shape
 		_add_collision(obstacles, shapes_by_scale[scale_factor], trunk_center)
+
+
+func _faceted_crown(radius: float, height: float) -> ArrayMesh:
+	const SIDES := 7
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var material := _material(Color.WHITE)
+	material.vertex_color_use_as_albedo = true
+	material.vertex_color_is_srgb = true
+	surface.set_material(material)
+	var ring := PackedVector3Array()
+	for index in SIDES:
+		var angle := TAU * index / SIDES
+		var spread := radius * (1.0 - 0.12 * (index % 3))
+		ring.append(Vector3(cos(angle) * spread, height * (-0.28 + 0.05 * (index % 2)),
+			sin(angle) * spread))
+	var top := Vector3(radius * 0.10, height * 0.63, -radius * 0.08)
+	var bottom := Vector3.DOWN * height * 0.50
+	for index in SIDES:
+		var next := (index + 1) % SIDES
+		var shade := Color.WHITE.darkened(0.045 * (index % 4))
+		var underside := shade.darkened(0.22)
+		_add_face(surface, top, ring[index], ring[next], shade, shade, shade)
+		_add_face(surface, bottom, ring[next], ring[index], underside, underside, underside)
+	return surface.commit()
 
 
 func _tree_batch(node_name: String, mesh: Mesh, count: int) -> MultiMesh:
@@ -169,6 +210,8 @@ func _tree_batch(node_name: String, mesh: Mesh, count: int) -> MultiMesh:
 	batch.mesh = mesh
 	batch.instance_count = count
 	node.multimesh = batch
+	if node_name == "Understory":
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(node)
 	return batch
 
@@ -187,14 +230,19 @@ func _build_rocks(rocks: Array[Vector3]) -> void:
 		var center := base + Vector3.UP * rock.z * 0.23
 		var surface := SurfaceTool.new()
 		surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-		surface.set_material(_material(Color("#7b807b").darkened(float(index % 4) * 0.055)))
+		var material := _material(Color.WHITE)
+		material.vertex_color_use_as_albedo = true
+		material.vertex_color_is_srgb = true
+		surface.set_material(material)
 		var scale_factor := Vector3(1.55, 0.9, 1.2) * rock.z
 		for face in range(0, source_faces.size(), 3):
 			var a := source_faces[face] * scale_factor
 			var b := source_faces[face + 1] * scale_factor
 			var c := source_faces[face + 2] * scale_factor
 			if (c - a).cross(b - a).length_squared() > 0.000001:
-				_add_face(surface, a, b, c, Color.WHITE, Color.WHITE, Color.WHITE)
+				var stone := Color("#908f81") if (a + b + c).y > 0 else Color("#646e50")
+				stone = stone.darkened(float((index + face) % 4) * 0.055)
+				_add_face(surface, a, b, c, stone, stone, stone)
 		var mesh := surface.commit()
 		var instance := _add_mesh(self, "Boulder%d" % index, mesh, center)
 		instance.rotation.y = index * 2.39996
@@ -207,19 +255,31 @@ func _add_marker(parent: Node3D, node_name: String, point: Vector2, caption: Str
 	marker.name = node_name
 	marker.position = ground_position(point)
 	parent.add_child(marker)
-	_add_mesh(marker, "Post", _cone(0.075, 0.065, 2.1, Color("#523a29")), Vector3.UP * 1.05)
+	var sign := Node3D.new()
+	sign.name = "Sign"
+	sign.position = ground_position(point + Vector2(1.48, 0)) - marker.position
+	marker.add_child(sign)
+	var post := _cone(0.065, 0.05, 2.15, Color("#72523a"))
+	_add_mesh(sign, "LeftPost", post, Vector3(-0.56, 1.075, 0))
+	_add_mesh(sign, "RightPost", post, Vector3(0.56, 1.075, 0))
+	var backing := BoxMesh.new()
+	backing.size = Vector3(1.48, 0.56, 0.12)
+	backing.material = _material(Color("#e1cba4"))
+	_add_mesh(sign, "Frame", backing, Vector3.UP * 1.91)
 	var panel := BoxMesh.new()
-	panel.size = Vector3(0.96, 0.53, 0.08)
+	panel.size = Vector3(1.36, 0.44, 0.14)
 	panel.material = _material(color)
-	_add_mesh(marker, "Panel", panel, Vector3.UP * 1.85)
+	_add_mesh(sign, "Panel", panel, Vector3.UP * 1.91)
 	var label := Label3D.new()
 	label.text = caption
 	label.font_size = 36
 	label.outline_size = 8
-	label.pixel_size = 0.006
+	label.pixel_size = 0.009
+	label.modulate = Color("#fff3d8")
+	label.outline_modulate = Color("#23312a")
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.position.y = 2.4
-	marker.add_child(label)
+	sign.add_child(label)
 
 
 func _add_face(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3,

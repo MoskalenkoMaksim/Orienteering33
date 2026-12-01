@@ -1,4 +1,4 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://scripts/world/checkpoint.gd" id="1"]
 
@@ -7,28 +7,42 @@ height = 3.0
 radius = 1.8
 
 [sub_resource type="StandardMaterial3D" id="White"]
-albedo_color = Color(0.99, 0.98, 0.94, 1)
+albedo_color = Color(0.99, 0.93, 0.81, 1)
+roughness = 1.0
 
 [sub_resource type="StandardMaterial3D" id="Orange"]
-albedo_color = Color(1, 0.36, 0.04, 1)
+albedo_color = Color(0.96, 0.39, 0.14, 1)
+roughness = 1.0
 
 [sub_resource type="CylinderMesh" id="WhiteSection"]
 material = SubResource("White")
-top_radius = 0.67
-bottom_radius = 0.67
-height = 0.6
+top_radius = 0.45
+bottom_radius = 0.45
+height = 0.39
 radial_segments = 3
 rings = 0
 cap_bottom = false
 
 [sub_resource type="CylinderMesh" id="OrangeSection"]
 material = SubResource("Orange")
-top_radius = 0.67
-bottom_radius = 0.67
-height = 0.6
+top_radius = 0.45
+bottom_radius = 0.45
+height = 0.52
 radial_segments = 3
 rings = 0
 cap_top = false
+
+[sub_resource type="StandardMaterial3D" id="Wood"]
+albedo_color = Color(0.42, 0.31, 0.22, 1)
+roughness = 1.0
+
+[sub_resource type="CylinderMesh" id="Stake"]
+material = SubResource("Wood")
+top_radius = 0.048
+bottom_radius = 0.06
+height = 1.84
+radial_segments = 6
+rings = 0
 
 [node name="Checkpoint" type="Area3D"]
 collision_layer = 0
@@ -39,20 +53,28 @@ script = ExtResource("1")
 position = Vector3(0, 0.9, 0)
 shape = SubResource("CaptureZone")
 
+[node name="Stake" type="MeshInstance3D" parent="."]
+position = Vector3(0.82, 0.71, 0)
+mesh = SubResource("Stake")
+
 [node name="WhiteSection" type="MeshInstance3D" parent="."]
-position = Vector3(0, 1.1, 0)
+position = Vector3(0.82, 1.375, 0)
+rotation_degrees = Vector3(0, 30, 0)
 mesh = SubResource("WhiteSection")
 
 [node name="OrangeSection" type="MeshInstance3D" parent="."]
-position = Vector3(0, 0.5, 0)
+position = Vector3(0.82, 0.92, 0)
+rotation_degrees = Vector3(0, 30, 0)
 mesh = SubResource("OrangeSection")
 
 [node name="Number" type="Label3D" parent="."]
-position = Vector3(0, 1.8, 0)
+position = Vector3(0.82, 1.96, 0)
 billboard = 1
-pixel_size = 0.008
-font_size = 36
-outline_size = 8
+pixel_size = 0.0085
+font_size = 42
+outline_size = 12
+modulate = Color(1, 0.95, 0.83, 1)
+outline_modulate = Color(0.10, 0.15, 0.12, 1)
 text = "КП 1"
 
 [connection signal="body_entered" from="." to="." method="_on_body_entered"]

@@ -9,12 +9,25 @@ signal navigation_updated(world_position: Vector3, view_forward: Vector3)
 
 @onready var _camera_controller: Node3D = $CameraController
 @onready var _visual: Node3D = $Visual
+@onready var _left_arm: Node3D = $Visual/LeftArm
+@onready var _right_arm: Node3D = $Visual/RightArm
+@onready var _left_leg: Node3D = $Visual/LeftLeg
+@onready var _right_leg: Node3D = $Visual/RightLeg
 
 var _touching_boundary := false
+var _stride_phase := 0.0
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if GameManager.state == GameManager.GameState.PLAYING:
+		var actual_velocity := get_real_velocity()
+		var ground_speed := Vector2(actual_velocity.x, actual_velocity.z).length()
+		_stride_phase = fposmod(_stride_phase + ground_speed * 2.45 * delta, TAU)
+		var stride := sin(_stride_phase) * minf(ground_speed * 0.11, 0.67)
+		_left_leg.rotation.x = lerpf(_left_leg.rotation.x, stride, 1.0 - exp(-18.0 * delta))
+		_right_leg.rotation.x = -_left_leg.rotation.x
+		_left_arm.rotation.x = -_left_leg.rotation.x * 0.61
+		_right_arm.rotation.x = -_left_arm.rotation.x
 		navigation_updated.emit(global_position, -_camera_controller.global_basis.z)
 
 

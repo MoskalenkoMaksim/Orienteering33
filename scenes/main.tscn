@@ -1,4 +1,4 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=10 format=3]
 
 [ext_resource type="PackedScene" path="res://scenes/ui/main_menu.tscn" id="1"]
 [ext_resource type="Script" path="res://scripts/services/world_manager.gd" id="2"]
@@ -8,6 +8,7 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/HUD.tscn" id="6"]
 [ext_resource type="PackedScene" path="res://scenes/ui/controls_screen.tscn" id="7"]
 [ext_resource type="PackedScene" path="res://scenes/ui/finish_screen.tscn" id="8"]
+[ext_resource type="Texture2D" path="res://assets/ui/forest_backdrop.jpg" id="9"]
 
 [node name="Main" type="Node"]
 script = ExtResource("5")
@@ -29,6 +30,19 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 color = Color(0.042, 0.086, 0.071, 1)
+
+[node name="ForestBackdrop" type="TextureRect" parent="ScreenBackground"]
+self_modulate = Color(0.42, 0.50, 0.44, 1)
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("9")
+expand_mode = 1
+stretch_mode = 6
 
 [node name="MainMenu" parent="." instance=ExtResource("1")]
 
