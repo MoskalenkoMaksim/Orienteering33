@@ -110,6 +110,7 @@ func _test_map_triggers() -> void:
 	await _wait_for_physics()
 	var world := main.get_node("WorldManager") as WorldManager
 	var score := main.get_node("ScoreManager") as ScoreManager
+	var checkpoint_sound := AudioManager.get_node_or_null("CheckpointSound") as AudioStreamPlayer
 	if AudioManager.available:
 		score.checkpoint_captured.connect(func(_id: int, _count: int) -> void:
 			_expect_audio(&"CheckpointSound"))
@@ -172,6 +173,8 @@ func _test_map_triggers() -> void:
 	_expect(score.captured_count == 0 and progress.text == "КП: 0 / 8"
 		and hint.visible and hint.text.begins_with("Не по порядку") and hint.text.ends_with("1"),
 		"Вход в КП 2 первым показывает подсказку и сохраняет счёт")
+	if checkpoint_sound != null:
+		_expect(not checkpoint_sound.playing, "КП не по порядку не запускает сигнал отметки")
 
 	for index in checkpoints.get_child_count():
 		var checkpoint := checkpoints.get_child(index) as Checkpoint
@@ -191,6 +194,15 @@ func _test_map_triggers() -> void:
 		var minimap := hud.get_node("%Minimap") as MinimapWidget
 		_expect(minimap._captured_checkpoints.has(index + 1), "Взятый КП отмечен на миникарте")
 		if index == 0:
+			if checkpoint_sound != null:
+				checkpoint_sound.stop()
+			player.position = start
+			await _wait_for_physics()
+			player.position = checkpoint.position
+			await _wait_for_physics()
+			_expect(score.captured_count == 1, "Повторный вход в триггер сохраняет счёт")
+			if checkpoint_sound != null:
+				_expect(not checkpoint_sound.playing, "Повторный вход не запускает сигнал отметки")
 			_send_map_key()
 			_expect(map_panel.is_visible_in_tree() and minimap._captured_checkpoints.has(1),
 				"При открытии карты видна отметка КП, взятого при скрытой карте")
