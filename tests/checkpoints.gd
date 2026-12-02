@@ -35,7 +35,7 @@ func _ready() -> void:
 	await _test_map_triggers()
 
 	if _failures == 0:
-		print("Ф1, Ф5–Ф12: проверки меню, управления, HUD, КП, финиша, звука и перезапуска пройдены.")
+		print("Ф1, Ф4–Ф12: проверки меню, рельефа, управления, HUD, КП, финиша, звука и перезапуска пройдены.")
 	get_tree().quit(0 if _failures == 0 else 1)
 
 
@@ -135,6 +135,7 @@ func _test_map_triggers() -> void:
 	var finish_screen := main.get_node("FinishScreen") as FinishScreen
 	player.set_physics_process(false)
 	var start := player.position
+	_test_landforms(world.map_config, forest)
 	_expect(checkpoints.get_child_count() == ROUTE_SIZE, "Загружены восемь триггеров")
 	_expect(hud.visible and progress.text == "КП: 0 / 8" and next.text.ends_with("1"),
 		"HUD показывает начальный счёт и номер первого КП")
@@ -239,6 +240,38 @@ func _test_map_triggers() -> void:
 		and GameManager.get_elapsed_seconds() == stopped_time, "Повторный финиш сохраняет результат и время")
 
 	await _test_restarts(main, start, state_connections_in_menu)
+
+
+func _test_landforms(config: MapConfig, forest: ForestMap) -> void:
+	var texture := load("res://assets/maps/map_01.png") as Texture2D
+	var map := texture.get_image()
+	var space := forest.get_world_3d().direct_space_state
+	var counts := Vector4i.ZERO
+	for feature in config.landforms:
+		counts[feature.kind] += 1
+		var point := feature.path[0]
+		if feature.path.size() > 1:
+			point = point.lerp(feature.path[1], 0.5)
+		var ground := forest.ground_position(point)
+		var ray := PhysicsRayQueryParameters3D.create(ground + Vector3.UP, ground + Vector3.DOWN)
+		var hit := space.intersect_ray(ray)
+		_expect(hit.get("collider") == forest.get_node("Ground")
+			and absf(hit.position.y - ground.y) < 0.01,
+			"Коллизия дна соответствует рельефу в точке %s" % point)
+		var wet := feature.water_depth > 0.0
+		var depth := forest.water_depth_at(ground)
+		_expect((depth > 0.2 if wet else is_zero_approx(depth))
+			and is_zero_approx(forest.water_depth_at(ground + Vector3.UP * 1.5)),
+			"Затопление определяется по глубине и высоте ног в точке %s" % point)
+		var pixel := Vector2i((point - config.bounds.position) / config.bounds.size * Vector2(map.get_size()))
+		var symbol_found := false
+		for y in range(-4, 5):
+			for x in range(-4, 5):
+				var color := map.get_pixelv(pixel + Vector2i(x, y))
+				if (color.b > color.r + 0.2 if wet else color.r > color.g + 0.17 and color.r < 0.65):
+					symbol_found = true
+		_expect(symbol_found, "Ориентир в точке %s обозначен на PNG" % point)
+	_expect(counts == Vector4i(1, 1, 3, 2), "Загружены один ручей, одно озеро, три ямки и две канавы")
 
 
 func _test_menu(main: Node) -> void:

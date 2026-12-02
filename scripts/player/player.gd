@@ -7,6 +7,8 @@ signal navigation_updated(world_position: Vector3, view_forward: Vector3)
 @export var walk_speed: float = 4.0
 @export var run_speed: float = 7.0
 
+var water_depth_at: Callable
+
 @onready var _camera_controller: Node3D = $CameraController
 @onready var _visual: Node3D = $Visual
 @onready var _left_arm: Node3D = $Visual/LeftArm
@@ -42,6 +44,9 @@ func _physics_process(delta: float) -> void:
 	var movement := Input.get_vector(&"move_left", &"move_right", &"move_forward", &"move_backward")
 	var direction := _camera_controller.global_basis * Vector3(movement.x, 0.0, movement.y)
 	var speed := run_speed if Input.is_action_pressed(&"sprint") else walk_speed
+	if water_depth_at.is_valid():
+		var depth: float = water_depth_at.call(position)
+		speed *= lerpf(1.0, 0.62, smoothstep(0.06, 0.85, depth))
 	velocity.x = direction.x * speed
 	velocity.z = direction.z * speed
 

@@ -57,6 +57,7 @@ func load_map(map_id: StringName) -> Error:
 	_add_finish_trigger(world.get_node("Finish"))
 	var player := PLAYER_SCENE.instantiate() as OrienteeringPlayer
 	player.position = world.get_node("Start").position + Vector3.UP * 0.05
+	player.water_depth_at = world.water_depth_at
 	player.boundary_contact_changed.connect(boundary_contact_changed.emit)
 	player.navigation_updated.connect(_on_player_navigation_updated)
 	world.add_child(player)
@@ -164,7 +165,50 @@ func _read_config(data: Dictionary, map_id: StringName) -> MapConfig:
 		for index in data[field].size():
 			if not _read_layout_item(config, field, data[field][index]):
 				return _invalid_field("%s[%d]" % [field, index])
+
+	var landforms: Variant = data.get("landforms", [])
+	if not landforms is Array:
+		return _invalid_field("landforms")
+	for index in landforms.size():
+		var landform := _read_landform(landforms[index], config.bounds)
+		if landform == null:
+			return _invalid_field("landforms[%d]" % index)
+		config.landforms.append(landform)
 	return config
+
+
+func _read_landform(entry: Variant, bounds: Rect2) -> MapConfig.Landform:
+	if not entry is Dictionary or not entry.get("kind") is String:
+		return null
+	var kind := MapConfig.Landform.Kind.get(entry["kind"].to_upper(), -1) as MapConfig.Landform.Kind
+	if kind == -1:
+		return null
+	var dimensions: Variant = entry.get("dimensions")
+	if not _is_tuple(dimensions, 3):
+		return null
+	# Радиус берегового склона, глубина выемки и максимальная глубина воды.
+	var radius: float = dimensions[0]
+	var depth: float = dimensions[1]
+	var water: float = dimensions[2]
+	if not _in_range(radius, 8.0, 150.0) or not _in_range(depth, 0.5, 6.0):
+		return null
+	var wet := kind == MapConfig.Landform.Kind.LAKE or kind == MapConfig.Landform.Kind.STREAM
+	if (wet and not _in_range(water, 0.25, minf(1.1, depth - 0.25))) or (not wet and water != 0.0):
+		return null
+	var points: Variant = entry.get("path")
+	var linear := kind == MapConfig.Landform.Kind.STREAM or kind == MapConfig.Landform.Kind.DITCH
+	if not points is Array or (linear and points.size() < 2) or (not linear and points.size() != 1):
+		return null
+	var path := PackedVector2Array()
+	var inner_bounds := bounds.grow(-radius)
+	for value in points:
+		if not _is_tuple(value, 2):
+			return null
+		var point := Vector2(value[0], value[1])
+		if not inner_bounds.has_point(point) or (not path.is_empty() and path[-1] == point):
+			return null
+		path.append(point)
+	return MapConfig.Landform.new(kind, path, radius, depth, water)
 
 
 func _read_layout_item(config: MapConfig, field: String, entry: Variant) -> bool:

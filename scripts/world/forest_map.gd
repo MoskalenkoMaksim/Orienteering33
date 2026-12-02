@@ -10,11 +10,15 @@ const MEADOW_COLOR := Color("#647548")
 const MOSS_COLOR := Color("#344d32")
 const VERGE_COLOR := Color("#73674c")
 const TRAIL_COLOR := Color("#927456")
+const WET_BANK_COLOR := Color("#807056")
+const CUT_EARTH_COLOR := Color("#69513c")
+const WATER_SHADER := preload("res://assets/shaders/forest_water.gdshader")
 
 var _bounds: Rect2
 var _cells: Vector2i
 var _step: Vector2
 var _heights := PackedFloat32Array()
+var _water_depths := PackedFloat32Array()
 
 
 func build(config: MapConfig) -> void:
@@ -32,14 +36,35 @@ func build(config: MapConfig) -> void:
 
 func _build_terrain(config: MapConfig) -> void:
 	_heights.resize((_cells.x + 1) * (_cells.y + 1))
+	_water_depths.resize(_heights.size())
 	var colors := PackedColorArray()
 	colors.resize(_heights.size())
 	for z in range(_cells.y + 1):
 		for x in range(_cells.x + 1):
 			var point := _bounds.position + Vector2(x, z) * _step
 			var index := _grid_index(x, z)
-			_heights[index] = _hill_height(point, config.hills)
-			colors[index] = _ground_color(point, config.trails)
+			var elevation := _hill_height(point, config.hills)
+			var color := _ground_color(point, config.trails)
+			var water_level := -INF
+			for landform in config.landforms:
+				if not landform.bounds.has_point(point):
+					continue
+				var closest := landform.closest_point(point)
+				var distance := point.distance_to(closest) / landform.radius
+				if distance >= 1.0:
+					continue
+				var blend := 1.0 - smoothstep(0.10, 1.0, distance)
+				if landform.water_depth > 0.0:
+					var bed := _hill_height(closest, config.hills) - landform.depth
+					elevation = lerpf(elevation, bed, blend)
+					water_level = maxf(water_level, bed + landform.water_depth)
+					color = color.lerp(WET_BANK_COLOR, blend)
+				else:
+					elevation -= landform.depth * blend
+					color = color.lerp(CUT_EARTH_COLOR, blend * 0.88)
+			_heights[index] = elevation
+			_water_depths[index] = maxf(water_level - elevation, -1.0)
+			colors[index] = color
 
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -47,6 +72,12 @@ func _build_terrain(config: MapConfig) -> void:
 	material.vertex_color_use_as_albedo = true
 	material.vertex_color_is_srgb = true
 	surface.set_material(material)
+	var water := SurfaceTool.new()
+	water.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var water_material := ShaderMaterial.new()
+	water_material.shader = WATER_SHADER
+	water.set_material(water_material)
+	var has_water := false
 	for z in _cells.y:
 		for x in _cells.x:
 			var a := _grid_vertex(x, z)
@@ -60,11 +91,46 @@ func _build_terrain(config: MapConfig) -> void:
 			var facet := sin(float(x * 91 + z * 37)) * 0.024
 			_add_face(surface, a, b, c, ca.lightened(facet), cb.lightened(facet), cc.lightened(facet))
 			_add_face(surface, b, d, c, cb.lightened(-facet), cd.lightened(-facet), cc.lightened(-facet))
+			var da := _water_depths[_grid_index(x, z)]
+			var db := _water_depths[_grid_index(x + 1, z)]
+			var dc := _water_depths[_grid_index(x, z + 1)]
+			var dd := _water_depths[_grid_index(x + 1, z + 1)]
+			if maxf(da, maxf(db, dc)) > 0.0:
+				_add_water_face(water, [a, b, c], Vector3(da, db, dc))
+				has_water = true
+			if maxf(db, maxf(dd, dc)) > 0.0:
+				_add_water_face(water, [b, d, c], Vector3(db, dd, dc))
+				has_water = true
 	var mesh := surface.commit()
 	var terrain := _add_mesh(self, "Terrain", mesh, Vector3.ZERO)
 	terrain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var ground := _static_body("Ground")
 	_add_collision(ground, mesh.create_trimesh_shape(), Vector3.ZERO)
+	if has_water:
+		var water_mesh := _add_mesh(self, "Water", water.commit(), Vector3.ZERO)
+		water_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+func _add_water_face(surface: SurfaceTool, corners: Array[Vector3], depths: Vector3) -> void:
+	# Обрезаем треугольник по нулевой глубине на тех же рёбрах, что у рельефа.
+	var outline := PackedVector3Array()
+	var water_depths := PackedFloat32Array()
+	for index in 3:
+		var next := (index + 1) % 3
+		var depth := depths[index]
+		if depth > 0.0:
+			outline.append(corners[index] + Vector3.UP * depth)
+			water_depths.append(depth)
+		if (depth > 0.0) != (depths[next] > 0.0):
+			outline.append(corners[index].lerp(corners[next], depth / (depth - depths[next])))
+			water_depths.append(0.0)
+	for index in range(1, outline.size() - 1):
+		var a := outline[0]
+		var b := outline[index]
+		var c := outline[index + 1]
+		if (c - a).cross(b - a).length_squared() > 0.000001:
+			_add_face(surface, a, b, c, Color(water_depths[0], 0, 0), Color(water_depths[index], 0, 0),
+				Color(water_depths[index + 1], 0, 0))
 
 
 func _hill_height(point: Vector2, hills: Array[Vector4]) -> float:
@@ -99,19 +165,31 @@ func _grid_vertex(x: int, z: int) -> Vector3:
 
 
 func ground_position(point: Vector2) -> Vector3:
+	return Vector3(point.x, _sample_grid(point, _heights), point.y)
+
+
+func water_depth_at(feet: Vector3) -> float:
+	var point := Vector2(feet.x, feet.z)
+	if not _bounds.has_point(point):
+		return 0.0
+	var depth := _sample_grid(point, _water_depths)
+	if depth <= 0.0:
+		return 0.0
+	return clampf(_sample_grid(point, _heights) + depth - feet.y, 0.0, depth)
+
+
+func _sample_grid(point: Vector2, values: PackedFloat32Array) -> float:
 	var grid := (point - _bounds.position) / _step
 	var cell := Vector2i(grid).clamp(Vector2i.ZERO, _cells - Vector2i.ONE)
 	var uv := grid - Vector2(cell)
-	var b := _heights[_grid_index(cell.x + 1, cell.y)]
-	var c := _heights[_grid_index(cell.x, cell.y + 1)]
+	var b := values[_grid_index(cell.x + 1, cell.y)]
+	var c := values[_grid_index(cell.x, cell.y + 1)]
 	# Используем ту же диагональ и интерполяцию, что и у треугольников рельефа.
-	var height := b * uv.x + c * uv.y
 	if uv.x + uv.y <= 1.0:
-		height += _heights[_grid_index(cell.x, cell.y)] * (1.0 - uv.x - uv.y)
-	else:
-		var d := _heights[_grid_index(cell.x + 1, cell.y + 1)]
-		height = b * (1.0 - uv.y) + c * (1.0 - uv.x) + d * (uv.x + uv.y - 1.0)
-	return Vector3(point.x, height, point.y)
+		var a := values[_grid_index(cell.x, cell.y)]
+		return a * (1.0 - uv.x - uv.y) + b * uv.x + c * uv.y
+	var d := values[_grid_index(cell.x + 1, cell.y + 1)]
+	return b * (1.0 - uv.y) + c * (1.0 - uv.x) + d * (uv.x + uv.y - 1.0)
 
 
 func _build_boundary() -> void:
