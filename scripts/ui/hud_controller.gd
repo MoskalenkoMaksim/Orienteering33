@@ -3,6 +3,7 @@ extends CanvasLayer
 ## Отображает состояние дистанции, полученное от игровых компонентов.
 
 @onready var _compass: CompassWidget = %Compass
+@onready var _map_panel: PanelContainer = %MapPanel
 @onready var _minimap: MinimapWidget = %Minimap
 @onready var _elapsed_time: Label = %ElapsedTime
 @onready var _progress: Label = %CheckpointProgress
@@ -14,9 +15,16 @@ extends CanvasLayer
 @onready var _controls_hint_timer: Timer = %ControlsHintTimer
 
 
+func _unhandled_key_input(event: InputEvent) -> void:
+	if GameManager.state == GameManager.GameState.PLAYING and event.is_action_pressed(&"toggle_map"):
+		_map_panel.visible = not _map_panel.visible
+		get_viewport().set_input_as_handled()
+
+
 func reset_attempt() -> void:
 	show_elapsed_time(0)
 	_compass.set_heading(Vector2.UP)
+	_map_panel.hide()
 	_minimap.set_map(Rect2(), null, [])
 
 
@@ -35,9 +43,8 @@ func show_minimap(bounds: Rect2, texture: Texture2D, checkpoints: Array[Vector2]
 	_minimap.set_map(bounds, texture, checkpoints)
 
 
-func update_navigation(map_position: Vector2, view_heading: Vector2) -> void:
+func update_navigation(_map_position: Vector2, view_heading: Vector2) -> void:
 	_compass.set_heading(view_heading)
-	_minimap.set_player_pose(map_position, view_heading)
 
 
 func show_elapsed_time(elapsed_seconds: int) -> void:
