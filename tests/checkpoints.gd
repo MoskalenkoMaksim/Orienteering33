@@ -178,11 +178,16 @@ func _test_map_triggers() -> void:
 		_expect(checkpoint.checkpoint_id == index + 1, "Номер КП задан порядком JSON")
 		_expect(checkpoint.position.is_equal_approx(
 			forest.ground_position(world.map_config.checkpoints[index])), "КП размещён по координатам JSON")
+		var number := checkpoint.get_node("Number") as Label3D
+		var front_plate := checkpoint.get_node("Equipment/FrontPlate/FrontNumber") as Label3D
+		var back_plate := checkpoint.get_node("Equipment/BackPlate/BackNumber") as Label3D
+		_expect(front_plate.text == str(checkpoint.checkpoint_id) and back_plate.text == front_plate.text,
+			"Обе стороны таблички показывают идентификатор КП")
+		_expect(not number.visible, "Визуальная отметка скрыта до взятия КП")
 		player.position = checkpoint.position
 		await _wait_for_physics()
 		_expect(score.captured_count == index + 1, "Вход игрока в Area3D засчитывает КП")
-		var number := checkpoint.get_node("Number") as Label3D
-		_expect(number.text.ends_with("✓"), "Взятый КП получает визуальную отметку")
+		_expect(number.visible and number.text.ends_with("✓"), "Взятый КП получает визуальную отметку")
 		var minimap := hud.get_node("%Minimap") as MinimapWidget
 		_expect(minimap._captured_checkpoints.has(index + 1), "Взятый КП отмечен на миникарте")
 		if index == 0:
