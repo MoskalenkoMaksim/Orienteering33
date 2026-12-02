@@ -51,7 +51,7 @@ func reset() -> void:
 
 
 func can_finish() -> bool:
-	return _checkpoint_count == MapConfig.REQUIRED_CHECKPOINT_COUNT and _captured_count == _checkpoint_count
+	return _checkpoint_count > 0 and _captured_count == _checkpoint_count
 
 
 func build_results(elapsed_seconds: float) -> ScoreResults:

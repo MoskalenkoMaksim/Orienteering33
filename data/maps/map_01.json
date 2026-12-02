@@ -3,16 +3,15 @@
   "bounds": [-500,-500,1000,1000],
   "start": [30,408],
   "finish": [104,373],
-  "checkpoints": [
-    [25,280],
-    [-125,160],
-    [-280,8],
-    [-158,-136],
-    [56,-222],
-    [245,-135],
-    [302,86],
-    [178,252]
-  ],
+  "checkpoint_generation": {
+    "count": 8,
+    "min_distance": 75,
+    "start_finish_clearance": 25,
+    "max_slope_degrees": 30,
+    "landmark_share": 0.5,
+    "landmark_range": 16,
+    "seed": null
+  },
   "hills": [
     [30,422,248,39],
     [-236,230,235,28],

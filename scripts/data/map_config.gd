@@ -2,7 +2,14 @@ class_name MapConfig
 extends RefCounted
 ## Координаты X/Z в метрах. Высота точек определяется поверхностью карты.
 
-const REQUIRED_CHECKPOINT_COUNT := 8
+class CheckpointGeneration:
+	var count := 8
+	var min_distance := 75.0
+	var start_finish_clearance := 25.0
+	var max_slope_degrees := 30.0
+	var landmark_share := 0.5
+	var landmark_range := 16.0
+	var seed := ""
 
 
 class Landform:
@@ -42,6 +49,8 @@ var map_id: StringName
 var bounds: Rect2
 var start: Vector2
 var finish: Vector2
+var checkpoint_generation := CheckpointGeneration.new()
+var checkpoint_seed: int
 ## Порядок элементов совпадает с порядком на дистанции.
 var checkpoints: Array[Vector2] = []
 ## Центр X/Z, радиус и высота холма в метрах.

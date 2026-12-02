@@ -13,12 +13,17 @@ const TRAIL_COLOR := Color("#927456")
 const WET_BANK_COLOR := Color("#807056")
 const CUT_EARTH_COLOR := Color("#69513c")
 const WATER_SHADER := preload("res://assets/shaders/forest_water.gdshader")
+const NEIGHBORS := [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
+
+enum CourseCell { BLOCKED = 1, TOO_CLOSE = 2, VISITED = 4 }
 
 var _bounds: Rect2
 var _cells: Vector2i
 var _step: Vector2
 var _heights := PackedFloat32Array()
 var _water_depths := PackedFloat32Array()
+# Центр X/Z и радиус проекции коллизии на карту.
+var _obstacle_footprints: Array[Vector3] = []
 
 
 func build(config: MapConfig) -> void:
@@ -168,6 +173,69 @@ func ground_position(point: Vector2) -> Vector3:
 	return Vector3(point.x, _sample_grid(point, _heights), point.y)
 
 
+func reachable_checkpoint_sites(start: Vector2, max_grade: float,
+		player_clearance: float, checkpoint_clearance: float) -> Array[Vector2]:
+	var flags := PackedByteArray()
+	flags.resize(_cells.x * _cells.y)
+	for footprint in _obstacle_footprints:
+		var center := Vector2(footprint.x, footprint.y)
+		var clear_radius := footprint.z + checkpoint_clearance
+		var player_radius := footprint.z + player_clearance
+		var reach := Vector2.ONE * maxf(clear_radius, player_radius)
+		var first := _terrain_cell(center - reach)
+		var last := _terrain_cell(center + reach)
+		for z in range(first.y, last.y + 1):
+			for x in range(first.x, last.x + 1):
+				var index := z * _cells.x + x
+				var origin := _bounds.position + Vector2(x, z) * _step
+				var closest := center.clamp(origin, origin + _step)
+				if center.distance_squared_to(closest) <= player_radius * player_radius:
+					flags[index] |= CourseCell.BLOCKED
+				if center.distance_squared_to(origin + _step * 0.5) <= clear_radius * clear_radius:
+					flags[index] |= CourseCell.TOO_CLOSE
+
+	var sites: Array[Vector2] = []
+	var start_cell := _terrain_cell(start)
+	var queue: Array[Vector2i] = [start_cell]
+	flags[start_cell.y * _cells.x + start_cell.x] |= CourseCell.VISITED
+	var next := 0
+	var inner_bounds := _bounds.grow(-checkpoint_clearance)
+	var grade_squared := max_grade * max_grade
+	while next < queue.size():
+		var cell := queue[next]
+		next += 1
+		var cell_flags := flags[cell.y * _cells.x + cell.x]
+		if cell_flags & CourseCell.BLOCKED or not _cell_has_walkable_slope(cell, grade_squared):
+			continue
+		var point := _bounds.position + (Vector2(cell) + Vector2(0.5, 0.5)) * _step
+		if not (cell_flags & CourseCell.TOO_CLOSE) and inner_bounds.has_point(point) \
+				and water_depth_at(ground_position(point)) == 0.0:
+			sites.append(point)
+		for offset: Vector2i in NEIGHBORS:
+			var neighbor := cell + offset
+			if neighbor.x < 0 or neighbor.y < 0 or neighbor.x >= _cells.x or neighbor.y >= _cells.y:
+				continue
+			var index := neighbor.y * _cells.x + neighbor.x
+			if not (flags[index] & CourseCell.VISITED):
+				flags[index] |= CourseCell.VISITED
+				queue.append(neighbor)
+	return sites
+
+
+func _terrain_cell(point: Vector2) -> Vector2i:
+	return Vector2i((point - _bounds.position) / _step).clamp(Vector2i.ZERO, _cells - Vector2i.ONE)
+
+
+func _cell_has_walkable_slope(cell: Vector2i, grade_squared: float) -> bool:
+	# Проверяем обе грани сетки, по которым действительно движется капсула игрока.
+	var a := _heights[_grid_index(cell.x, cell.y)]
+	var b := _heights[_grid_index(cell.x + 1, cell.y)]
+	var c := _heights[_grid_index(cell.x, cell.y + 1)]
+	var d := _heights[_grid_index(cell.x + 1, cell.y + 1)]
+	return Vector2((b - a) / _step.x, (c - a) / _step.y).length_squared() <= grade_squared \
+		and Vector2((d - c) / _step.x, (d - b) / _step.y).length_squared() <= grade_squared
+
+
 func water_depth_at(feet: Vector3) -> float:
 	var point := Vector2(feet.x, feet.z)
 	if not _bounds.has_point(point):
@@ -180,7 +248,7 @@ func water_depth_at(feet: Vector3) -> float:
 
 func _sample_grid(point: Vector2, values: PackedFloat32Array) -> float:
 	var grid := (point - _bounds.position) / _step
-	var cell := Vector2i(grid).clamp(Vector2i.ZERO, _cells - Vector2i.ONE)
+	var cell := _terrain_cell(point)
 	var uv := grid - Vector2(cell)
 	var b := values[_grid_index(cell.x + 1, cell.y)]
 	var c := values[_grid_index(cell.x, cell.y + 1)]
@@ -252,6 +320,7 @@ func _build_trees(trees: Array[Vector3]) -> void:
 			shape.height = TRUNK_HEIGHT * scale_factor
 			shapes_by_scale[scale_factor] = shape
 		_add_collision(obstacles, shapes_by_scale[scale_factor], trunk_center)
+		_obstacle_footprints.append(Vector3(tree.x, tree.y, TRUNK_RADIUS * scale_factor))
 
 
 func _faceted_crown(radius: float, height: float) -> ArrayMesh:
@@ -326,6 +395,7 @@ func _build_rocks(rocks: Array[Vector3]) -> void:
 		instance.rotation.y = index * 2.39996
 		var collision := _add_collision(body, mesh.create_convex_shape(), center)
 		collision.rotation.y = instance.rotation.y
+		_obstacle_footprints.append(Vector3(rock.x, rock.y, source.radius * scale_factor.x))
 
 
 func _add_marker(parent: Node3D, node_name: String, point: Vector2, caption: String, color: Color) -> void:

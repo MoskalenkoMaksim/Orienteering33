@@ -14,6 +14,7 @@ const MINIMAP_DIRECTORY := "res://assets/maps/"
 const PLAYER_SCENE := preload("res://scenes/player/Player.tscn")
 const FOREST_SCENE := preload("res://scenes/world/forest.tscn")
 const CHECKPOINT_SCENE := preload("res://scenes/world/Checkpoint.tscn")
+const CheckpointGenerator := preload("res://scripts/world/checkpoint_generator.gd")
 
 var map_config: MapConfig
 var last_error := ""
@@ -53,9 +54,25 @@ func load_map(map_id: StringName) -> Error:
 
 	var world := FOREST_SCENE.instantiate() as ForestMap
 	world.build(config)
+	var player := PLAYER_SCENE.instantiate() as OrienteeringPlayer
+	var capsule: CapsuleShape3D = player.get_node("CollisionShape3D").shape
+	var rng := RandomNumberGenerator.new()
+	if config.checkpoint_generation.seed.is_empty():
+		rng.randomize()
+	else:
+		rng.seed = config.checkpoint_generation.seed.to_int()
+	config.checkpoint_seed = rng.seed
+	config.checkpoints = CheckpointGenerator.generate(world, config, rng,
+		capsule.radius + player.safe_margin, player.floor_max_angle)
+	if config.checkpoints.is_empty():
+		player.free()
+		world.free()
+		return _fail(ERR_CANT_CREATE, "Не удалось разместить %d КП с заданными ограничениями. Seed %d." % [
+			config.checkpoint_generation.count, config.checkpoint_seed
+		])
+
 	_add_checkpoints(world, config.checkpoints)
 	_add_finish_trigger(world.get_node("Finish"))
-	var player := PLAYER_SCENE.instantiate() as OrienteeringPlayer
 	player.position = world.get_node("Start").position + Vector3.UP * 0.05
 	player.water_depth_at = world.water_depth_at
 	player.boundary_contact_changed.connect(boundary_contact_changed.emit)
@@ -66,6 +83,7 @@ func load_map(map_id: StringName) -> Error:
 	_world = world
 	map_config = config
 	add_child(_world)
+	print("Seed дистанции: %d" % config.checkpoint_seed)
 	minimap_loaded.emit(config.bounds, minimap, config.checkpoints)
 	return OK
 
@@ -147,17 +165,8 @@ func _read_config(data: Dictionary, map_id: StringName) -> MapConfig:
 			return _invalid_field(field)
 		config.set(field, Vector2(point[0], point[1]))
 
-	var checkpoints: Variant = data.get("checkpoints")
-	if not checkpoints is Array or checkpoints.size() != MapConfig.REQUIRED_CHECKPOINT_COUNT:
-		return _invalid_field("checkpoints")
-	for index in checkpoints.size():
-		var entry: Variant = checkpoints[index]
-		if not _is_tuple(entry, 2):
-			return _invalid_field("checkpoints[%d]" % index)
-		var point := Vector2(entry[0], entry[1])
-		if not config.bounds.grow(-2.0).has_point(point) or config.checkpoints.has(point):
-			return _invalid_field("checkpoints[%d]" % index)
-		config.checkpoints.append(point)
+	if not _read_checkpoint_generation(data.get("checkpoint_generation", {}), config.checkpoint_generation):
+		return null
 
 	for field in ["hills", "trails", "trees", "rocks"]:
 		if not data.get(field) is Array:
@@ -175,6 +184,40 @@ func _read_config(data: Dictionary, map_id: StringName) -> MapConfig:
 			return _invalid_field("landforms[%d]" % index)
 		config.landforms.append(landform)
 	return config
+
+
+func _read_checkpoint_generation(value: Variant, settings: MapConfig.CheckpointGeneration) -> bool:
+	if not value is Dictionary:
+		_invalid_field("checkpoint_generation")
+		return false
+	var ranges := {
+		"count": Vector2(1, 32),
+		"min_distance": Vector2(4, 1700),
+		"start_finish_clearance": Vector2(4, 1700),
+		"max_slope_degrees": Vector2(1, 45),
+		"landmark_share": Vector2(0, 1),
+		"landmark_range": Vector2(0, 100),
+	}
+	for field in ranges:
+		var number: Variant = value.get(field, settings.get(field))
+		var limits: Vector2 = ranges[field]
+		if not (number is int or number is float) or not _in_range(number, limits.x, limits.y):
+			_invalid_field("checkpoint_generation." + field)
+			return false
+		if field == "count":
+			if number != int(number):
+				_invalid_field("checkpoint_generation.count")
+				return false
+			settings.count = int(number)
+		else:
+			settings.set(field, float(number))
+	var fixed_seed: Variant = value.get("seed")
+	if fixed_seed != null:
+		if not fixed_seed is String or not fixed_seed.is_valid_int() or str(fixed_seed.to_int()) != fixed_seed:
+			_invalid_field("checkpoint_generation.seed")
+			return false
+		settings.seed = fixed_seed
+	return true
 
 
 func _read_landform(entry: Variant, bounds: Rect2) -> MapConfig.Landform:

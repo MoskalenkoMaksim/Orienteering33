@@ -4,6 +4,7 @@ extends Node
 const MAIN_SCENE := preload("res://scenes/main.tscn")
 const ROUTE_SIZE := 8
 const RESULT := ScoreManager.CaptureResult
+const CheckpointGenerator := preload("res://scripts/world/checkpoint_generator.gd")
 
 var _score: ScoreManager
 var _captured: Array[Vector2i] = []
@@ -32,10 +33,12 @@ func _ready() -> void:
 	_test_repeated_visit()
 	_test_wrong_order()
 	_test_reset()
+	_test_checkpoint_settings()
+	_test_disconnected_checkpoint_sites()
 	await _test_map_triggers()
 
 	if _failures == 0:
-		print("Ф1–Ф12: проверки меню, рельефа, управления, HUD, КП, финиша, звука и перезапуска пройдены.")
+		print("Ф1–Ф12: проверки меню, рельефа, управления, HUD, генерации КП, финиша, звука и перезапуска пройдены.")
 	get_tree().quit(0 if _failures == 0 else 1)
 
 
@@ -89,6 +92,67 @@ func _test_reset() -> void:
 	for id in range(1, ROUTE_SIZE + 1):
 		_expect(_score.try_capture(id) == RESULT.CAPTURED, "После сброса КП %d снова доступен" % id)
 	_expect(_completion_count == 2, "Новая попытка снова отправляет сигнал завершения")
+	_score.configure_route(1)
+	_expect(not _score.can_finish(), "Финиш закрыт до взятия единственного КП")
+	_score.try_capture(1)
+	_expect(_score.can_finish() and _score.build_results(1.0).checkpoint_statuses == [true],
+		"Финиш использует фактическое число КП")
+
+
+func _test_checkpoint_settings() -> void:
+	var manager := WorldManager.new()
+	var settings := MapConfig.CheckpointGeneration.new()
+	var seed_text := "-9223372036854775808"
+	_expect(manager._read_checkpoint_generation({"count": 3.0, "seed": seed_text}, settings)
+		and settings.count == 3 and settings.seed == seed_text,
+		"JSON поддерживает произвольное число КП в диапазоне и полный целочисленный seed")
+	_expect(not manager._read_checkpoint_generation({"count": 2.5}, settings)
+		and not manager._read_checkpoint_generation({"seed": "9223372036854775808"}, settings),
+		"Дробное число КП и переполнение seed отклоняются")
+	manager.free()
+
+
+func _test_disconnected_checkpoint_sites() -> void:
+	var config := MapConfig.new()
+	config.bounds = Rect2(0, 0, 80, 80)
+	config.start = Vector2(12, 12)
+	config.finish = Vector2(12, 68)
+	for z in range(2, 80, 2):
+		config.rocks.append(Vector3(40, z, 4))
+	var world := ForestMap.new()
+	world.build(config)
+	var sites := world.reachable_checkpoint_sites(config.start, 0.5, 0.36, 2.0)
+	_expect(not sites.is_empty(), "Свободная часть карты содержит места для КП")
+	for point in sites:
+		_expect(point.x <= 34, "КП исключён из препятствия и области, отделённой от старта")
+	config.checkpoint_generation.count = 2
+	config.checkpoint_generation.min_distance = 115.0
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	_expect(CheckpointGenerator.generate(world, config, rng, 0.36, PI / 4).is_empty(),
+		"Невозможные ограничения не создают частичную дистанцию")
+	world.free()
+
+
+func _test_seeded_checkpoint_generation(config: MapConfig, forest: ForestMap, player: OrienteeringPlayer) -> void:
+	var route := config.checkpoints
+	var settings := config.checkpoint_generation
+	var rng := RandomNumberGenerator.new()
+	rng.seed = config.checkpoint_seed
+	var capsule: CapsuleShape3D = player.get_node("CollisionShape3D").shape
+	_expect(CheckpointGenerator.generate(forest, config, rng,
+		capsule.radius + player.safe_margin, player.floor_max_angle) == route,
+		"Seed воспроизводит координаты и порядок сгенерированных КП")
+	for index in route.size():
+		var point := route[index]
+		_expect(forest.water_depth_at(forest.ground_position(point)) == 0.0,
+			"КП находится на суше")
+		_expect(point.distance_to(config.start) >= settings.start_finish_clearance
+			and point.distance_to(config.finish) >= settings.start_finish_clearance,
+			"КП удалён от старта и финиша")
+		for earlier in index:
+			_expect(point.distance_to(route[earlier]) >= settings.min_distance,
+				"Между КП выдержано минимальное расстояние")
 
 
 func _test_map_triggers() -> void:
@@ -128,6 +192,7 @@ func _test_map_triggers() -> void:
 	var player := forest.get_node("Player") as OrienteeringPlayer
 	var hud := main.get_node("HUD") as HUDController
 	var map_panel := hud.get_node("%MapPanel") as PanelContainer
+	var minimap := hud.get_node("%Minimap") as MinimapWidget
 	var progress := hud.get_node("%CheckpointProgress") as Label
 	var next := hud.get_node("%NextCheckpoint") as Label
 	var hint := hud.get_node("%CheckpointHint") as Label
@@ -137,6 +202,9 @@ func _test_map_triggers() -> void:
 	player.set_physics_process(false)
 	var start := player.position
 	_test_landforms(world.map_config, forest)
+	_test_seeded_checkpoint_generation(world.map_config, forest, player)
+	var route := world.map_config.checkpoints.duplicate()
+	_expect(minimap._checkpoints == route, "Миникарта показывает сгенерированные КП в порядке дистанции")
 	_expect(checkpoints.get_child_count() == ROUTE_SIZE, "Загружены восемь триггеров")
 	_expect(hud.visible and progress.text == "КП: 0 / 8" and next.text.ends_with("1"),
 		"HUD показывает начальный счёт и номер первого КП")
@@ -180,9 +248,9 @@ func _test_map_triggers() -> void:
 
 	for index in checkpoints.get_child_count():
 		var checkpoint := checkpoints.get_child(index) as Checkpoint
-		_expect(checkpoint.checkpoint_id == index + 1, "Номер КП задан порядком JSON")
+		_expect(checkpoint.checkpoint_id == index + 1, "Номер КП задан порядком дистанции")
 		_expect(checkpoint.position.is_equal_approx(
-			forest.ground_position(world.map_config.checkpoints[index])), "КП размещён по координатам JSON")
+			forest.ground_position(route[index])), "КП сохраняет сгенерированные координаты при прохождении")
 		var number := checkpoint.get_node("Number") as Label3D
 		var front_plate := checkpoint.get_node("Equipment/FrontPlate/FrontNumber") as Label3D
 		var back_plate := checkpoint.get_node("Equipment/BackPlate/BackNumber") as Label3D
@@ -193,7 +261,6 @@ func _test_map_triggers() -> void:
 		await _wait_for_physics()
 		_expect(score.captured_count == index + 1, "Вход игрока в Area3D засчитывает КП")
 		_expect(number.visible and number.text.ends_with("✓"), "Взятый КП получает визуальную отметку")
-		var minimap := hud.get_node("%Minimap") as MinimapWidget
 		_expect(minimap._captured_checkpoints.has(index + 1), "Взятый КП отмечен на миникарте")
 		if index == 0:
 			if checkpoint_sound != null:
@@ -369,6 +436,7 @@ func _test_restarts(main: Node, spawn: Vector3, state_connections_in_menu: int) 
 
 	for attempt in 3:
 		var old_world_id := world.get_child(0).get_instance_id()
+		var old_route := world.map_config.checkpoints
 		captures.clear()
 		retry.pressed.emit()
 		_expect(GameManager.state == GameManager.GameState.LOADING
@@ -382,6 +450,7 @@ func _test_restarts(main: Node, spawn: Vector3, state_connections_in_menu: int) 
 			and forest != null and not is_instance_id_valid(old_world_id), "Старая карта удалена")
 		if forest == null:
 			return
+		_expect(world.map_config.checkpoints != old_route, "Повтор генерирует новую дистанцию без фиксированного seed")
 		var player := forest.get_node("Player") as OrienteeringPlayer
 		var checkpoints := forest.get_node("Checkpoints")
 		player.set_physics_process(false)
