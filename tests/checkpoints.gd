@@ -35,7 +35,7 @@ func _ready() -> void:
 	await _test_map_triggers()
 
 	if _failures == 0:
-		print("Ф1, Ф4–Ф12: проверки меню, рельефа, управления, HUD, КП, финиша, звука и перезапуска пройдены.")
+		print("Ф1–Ф12: проверки меню, рельефа, управления, HUD, КП, финиша, звука и перезапуска пройдены.")
 	get_tree().quit(0 if _failures == 0 else 1)
 
 
@@ -133,6 +133,7 @@ func _test_map_triggers() -> void:
 	var hint := hud.get_node("%CheckpointHint") as Label
 	var elapsed := hud.get_node("%ElapsedTime") as Label
 	var finish_screen := main.get_node("FinishScreen") as FinishScreen
+	await _test_first_person(player)
 	player.set_physics_process(false)
 	var start := player.position
 	_test_landforms(world.map_config, forest)
@@ -218,6 +219,11 @@ func _test_map_triggers() -> void:
 				"Финиш закрыт и после семи КП")
 
 	_expect(GameManager.state == GameManager.GameState.FINISHED, "КП 8 автоматически завершает дистанцию")
+	var camera_pivot := player.get_node("CameraController") as Node3D
+	var finished_yaw := camera_pivot.rotation.y
+	_send_mouse_motion(Vector2(400.0, 400.0))
+	_expect(not camera_pivot.is_processing_input() and is_equal_approx(camera_pivot.rotation.y, finished_yaw),
+		"На экране финиша движение мыши не меняет обзор")
 	var results := GameManager.results
 	_expect(results != null, "Результат сохранён перед переходом в FINISHED")
 	if results == null:
@@ -411,6 +417,47 @@ func _test_restarts(main: Node, spawn: Vector3, state_connections_in_menu: int) 
 		and GameManager.state_changed.get_connections().size() == state_connections_in_menu
 		and GameManager.results == null and GameManager.get_elapsed_seconds() == 0.0,
 		"Главное меню завершает цикл и очищает мир, сигналы, время и результат")
+
+
+func _test_first_person(player: OrienteeringPlayer) -> void:
+	var pivot := player.get_node("CameraController") as Node3D
+	var camera := pivot.get_node_or_null("Camera3D") as Camera3D
+	_expect(camera != null and get_viewport().get_camera_3d() == camera
+		and (camera.global_position - player.global_position).is_equal_approx(Vector3.UP * 1.6)
+		and player.find_children("*", "MeshInstance3D", true, false).is_empty(),
+		"Активная камера находится на уровне глаз, у игрока нет видимой модели")
+	if camera == null:
+		return
+
+	_send_mouse_motion(Vector2(600.0, -1000.0))
+	_expect(is_equal_approx(pivot.rotation_degrees.y, -90.0)
+		and is_equal_approx(camera.rotation_degrees.x, 85.0),
+		"Мышь разворачивает камеру вправо, наклон вверх ограничен")
+	_send_mouse_motion(Vector2(0.0, 2000.0))
+	_expect(is_equal_approx(camera.rotation_degrees.x, -85.0), "Наклон вниз ограничен")
+
+	var start := player.position
+	Input.action_press(&"move_forward")
+	await _wait_for_physics()
+	var walk := Vector2(player.velocity.x, player.velocity.z)
+	_expect(player.position.x > start.x and walk.is_equal_approx(Vector2.RIGHT * player.walk_speed),
+		"W ведёт по направлению взгляда с полной скоростью при предельном наклоне камеры")
+	Input.action_press(&"sprint")
+	await _wait_for_physics()
+	var run := Vector2(player.velocity.x, player.velocity.z)
+	_expect(run.is_equal_approx(Vector2.RIGHT * player.run_speed), "Shift ускоряет движение от первого лица")
+	Input.action_release(&"sprint")
+	Input.action_release(&"move_forward")
+	await _wait_for_physics()
+	player.position = start
+	pivot.rotation.y = 0.0
+	camera.rotation.x = 0.0
+
+
+func _send_mouse_motion(relative: Vector2) -> void:
+	var event := InputEventMouseMotion.new()
+	event.screen_relative = relative
+	get_viewport().push_input(event, true)
 
 
 func _test_navigation(hud: HUDController, player: OrienteeringPlayer) -> void:
