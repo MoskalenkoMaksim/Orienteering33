@@ -5,6 +5,7 @@ extends Node3D
 signal boundary_contact_changed(touching: bool)
 signal checkpoint_entered(checkpoint_id: int)
 signal finish_entered
+signal instruments_ready(instruments: HandInstruments)
 signal minimap_loaded(bounds: Rect2, texture: Texture2D)
 signal course_generated(start: Vector2, checkpoints: Array[Vector2], finish: Vector2)
 signal navigation_updated(map_position: Vector2, view_heading: Vector2)
@@ -85,6 +86,7 @@ func load_map(map_id: StringName) -> Error:
 	map_config = config
 	add_child(_world)
 	print("Seed дистанции: %d" % config.checkpoint_seed)
+	instruments_ready.emit(player.get_node("CameraController/Camera3D/HandInstruments"))
 	minimap_loaded.emit(config.bounds, minimap)
 	course_generated.emit(config.start, config.checkpoints, config.finish)
 	return OK

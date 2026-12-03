@@ -198,6 +198,20 @@ func _test_map_triggers() -> void:
 	var hint := hud.get_node("%CheckpointHint") as Label
 	var elapsed := hud.get_node("%ElapsedTime") as Label
 	var finish_screen := main.get_node("FinishScreen") as FinishScreen
+	var instruments := player.get_node("CameraController/Camera3D/HandInstruments") as HandInstruments
+	var sheet := instruments.get_node("Map") as MeshInstance3D
+	_expect(instruments.cartography._checkpoints == world.map_config.checkpoints
+		and instruments.cartography._texture == minimap._texture and not sheet.visible,
+		"На старте лист убран и получает карту и дистанцию текущей попытки")
+	_send_map_key(false, KEY_G)
+	_send_map_key(true, KEY_G)
+	await get_tree().create_timer(0.5).timeout
+	_expect(sheet.visible and sheet.position.is_equal_approx(HandInstruments.RAISED)
+		and not map_panel.visible, "G поднимает лист, автоповтор оставляет его поднятым")
+	_send_map_key(false, KEY_G)
+	await get_tree().create_timer(0.5).timeout
+	_expect(not sheet.visible and sheet.position.is_equal_approx(HandInstruments.LOWERED),
+		"Повторное нажатие G опускает лист")
 	await _test_first_person(player)
 	player.set_physics_process(false)
 	var start := player.position
@@ -267,7 +281,7 @@ func _test_map_triggers() -> void:
 		await _wait_for_physics()
 		_expect(score.captured_count == index + 1, "Вход игрока в Area3D засчитывает КП")
 		_expect(number.visible and number.text.ends_with("✓"), "Взятый КП получает визуальную отметку")
-		_expect(minimap._captured_checkpoints.has(index + 1), "Взятый КП отмечен на миникарте")
+		_expect(instruments.cartography._captured_checkpoints.has(index + 1) and minimap._captured_checkpoints.has(index + 1), "Взятый КП отмечен на миникарте")
 		if index == 0:
 			if checkpoint_sound != null:
 				checkpoint_sound.stop()
@@ -411,9 +425,9 @@ func _expect_bound_key(action: StringName, key: Key) -> void:
 	Input.flush_buffered_events()
 
 
-func _send_map_key(echo := false) -> void:
+func _send_map_key(echo := false, key := KEY_M) -> void:
 	var event := InputEventKey.new()
-	event.physical_keycode = KEY_M
+	event.physical_keycode = key
 	event.pressed = true
 	event.echo = echo
 	get_viewport().push_input(event)
@@ -460,13 +474,17 @@ func _test_restarts(main: Node, spawn: Vector3, state_connections_in_menu: int) 
 			return
 		_expect(world.map_config.checkpoints != old_route, "Повтор генерирует новую дистанцию без фиксированного seed")
 		var player := forest.get_node("Player") as OrienteeringPlayer
+		var instruments := player.get_node("CameraController/Camera3D/HandInstruments") as HandInstruments
+		_expect(instruments.cartography._checkpoints == world.map_config.checkpoints
+			and instruments.cartography._captured_checkpoints.is_empty() and not instruments.get_node("Map").visible,
+			"При повторе лист опущен и показывает новую дистанцию с чистыми отметками")
 		var checkpoints := forest.get_node("Checkpoints")
 		player.set_physics_process(false)
 		_expect(player.position.distance_to(spawn) < 0.2
 			and forest.find_children("*", "CharacterBody3D", true, false).size() == 1,
 			"Один игрок находится на старте")
 		_expect(checkpoints.get_child_count() == ROUTE_SIZE
-			and GameManager.state_changed.get_connections().size() == state_connections_in_menu + 1
+			and GameManager.state_changed.get_connections().size() == state_connections_in_menu + 2
 			and world.get_signal_connection_list(&"checkpoint_entered").size() == world_signal_connections,
 			"Число КП и подключений сигналов одинаково на каждой попытке")
 		_expect(minimap._checkpoints == world.map_config.checkpoints,
@@ -506,7 +524,7 @@ func _test_first_person(player: OrienteeringPlayer) -> void:
 	var camera := pivot.get_node_or_null("Camera3D") as Camera3D
 	_expect(camera != null and get_viewport().get_camera_3d() == camera
 		and (camera.global_position - player.global_position).is_equal_approx(Vector3.UP * 1.6)
-		and player.find_children("*", "MeshInstance3D", true, false).is_empty(),
+		and player.find_children("*", "MeshInstance3D", true, false).size() == camera.find_children("*", "MeshInstance3D", true, false).size(),
 		"Активная камера находится на уровне глаз, у игрока нет видимой модели")
 	if camera == null:
 		return
@@ -556,6 +574,10 @@ func _test_navigation(hud: HUDController, player: OrienteeringPlayer) -> void:
 	for index in directions.size():
 		camera.rotation.y = -index * PI / 2.0
 		await _wait_for_navigation()
+		var needle := camera.get_node("Camera3D/HandInstruments/Compass/Needle") as Node3D
+		var north_tip := needle.basis.y
+		_expect(Vector2(north_tip.x, -north_tip.y).is_equal_approx(north_on_dial[index]),
+			"Красная стрелка ручного компаса показывает север при взгляде %s" % directions[index])
 		_expect(compass._heading.is_equal_approx(directions[index]),
 			"Камера передаёт компасу направление %s" % directions[index])
 		_expect(CompassWidget.north_in_view(compass._heading).is_equal_approx(north_on_dial[index]),

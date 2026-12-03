@@ -19,6 +19,7 @@ func _on_visibility_changed() -> void:
 			"Вправо — %s" % _keys_for(&"move_right"),
 			"Бег — удерживайте %s" % _keys_for(&"sprint"),
 			"Обзор — движение мыши",
+			"Поднять / опустить карту — %s" % _keys_for(&"toggle_hand_map"),
 			"Открыть / закрыть карту — %s" % _keys_for(&"toggle_map"),
 			"Масштаб карты — колесо мыши",
 			"Сдвиг увеличенной карты — стрелки",

@@ -1,0 +1,91 @@
+[gd_scene load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://scripts/player/hand_instruments.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/ui/minimap_widget.gd" id="2"]
+
+[sub_resource type="StandardMaterial3D" id="Paper"]
+albedo_color = Color(0.94, 0.9, 0.75, 1)
+
+[sub_resource type="BoxMesh" id="Sheet"]
+material = SubResource("Paper")
+size = Vector3(0.248, 0.248, 0.002)
+
+[sub_resource type="QuadMesh" id="Print"]
+size = Vector2(0.24, 0.24)
+
+[sub_resource type="StandardMaterial3D" id="Brass"]
+albedo_color = Color(0.69, 0.57, 0.34, 1)
+
+[sub_resource type="CylinderMesh" id="Rim"]
+material = SubResource("Brass")
+top_radius = 0.041
+bottom_radius = 0.039
+height = 0.01
+
+[sub_resource type="StandardMaterial3D" id="Enamel"]
+albedo_color = Color(0.1, 0.17, 0.15, 1)
+
+[sub_resource type="CylinderMesh" id="Face"]
+material = SubResource("Enamel")
+top_radius = 0.037
+bottom_radius = 0.037
+height = 0.002
+
+[sub_resource type="PrismMesh" id="Pointer"]
+size = Vector3(0.011, 0.029, 0.002)
+
+[node name="HandInstruments" type="Node3D"]
+script = ExtResource("1")
+
+[node name="MapViewport" type="SubViewport" parent="."]
+disable_3d = true
+size = Vector2i(1024, 1024)
+size_2d_override = Vector2i(512, 512)
+size_2d_override_stretch = true
+gui_disable_input = true
+render_target_update_mode = 0
+
+[node name="Cartography" type="Control" parent="MapViewport"]
+offset_right = 512.0
+offset_bottom = 512.0
+script = ExtResource("2")
+
+[node name="Map" type="MeshInstance3D" parent="."]
+visible = false
+rotation_degrees = Vector3(-12, 6, 2)
+mesh = SubResource("Sheet")
+cast_shadow = 0
+
+[node name="Surface" type="MeshInstance3D" parent="Map"]
+position = Vector3(0, 0, 0.0012)
+mesh = SubResource("Print")
+cast_shadow = 0
+
+[node name="Compass" type="Node3D" parent="."]
+position = Vector3(0.115, -0.104, -0.25)
+rotation_degrees = Vector3(-19, 0, 0)
+
+[node name="Case" type="MeshInstance3D" parent="Compass"]
+rotation_degrees = Vector3(90, 0, 0)
+mesh = SubResource("Rim")
+cast_shadow = 0
+
+[node name="Dial" type="MeshInstance3D" parent="Compass"]
+position = Vector3(0, 0, 0.006)
+rotation_degrees = Vector3(90, 0, 0)
+mesh = SubResource("Face")
+cast_shadow = 0
+
+[node name="Needle" type="Node3D" parent="Compass"]
+position = Vector3(0, 0, 0.009)
+
+[node name="North" type="MeshInstance3D" parent="Compass/Needle"]
+position = Vector3(0, 0.0145, 0)
+mesh = SubResource("Pointer")
+cast_shadow = 0
+
+[node name="South" type="MeshInstance3D" parent="Compass/Needle"]
+position = Vector3(0, -0.0145, 0)
+rotation_degrees = Vector3(0, 0, 180)
+mesh = SubResource("Pointer")
+cast_shadow = 0
