@@ -205,6 +205,8 @@ func _test_map_triggers() -> void:
 	_test_seeded_checkpoint_generation(world.map_config, forest, player)
 	var route := world.map_config.checkpoints.duplicate()
 	_expect(minimap._checkpoints == route, "Миникарта показывает сгенерированные КП в порядке дистанции")
+	_expect(minimap._start == world.map_config.start and minimap._finish == world.map_config.finish,
+		"Слой дистанции получает старт и финиш из конфигурации мира")
 	_expect(checkpoints.get_child_count() == ROUTE_SIZE, "Загружены восемь триггеров")
 	_expect(hud.visible and progress.text == "КП: 0 / 8" and next.text.ends_with("1"),
 		"HUD показывает начальный счёт и номер первого КП")
@@ -599,7 +601,7 @@ func _test_hud_layout(hud: HUDController) -> void:
 		var map_on_screen := window.get_final_transform() * minimap.get_global_transform_with_canvas() \
 			* Rect2(Vector2.ZERO, minimap.size)
 		var scale_factor := minf(resolution.x / 1152.0, resolution.y / 648.0)
-		_expect(map_on_screen.size.distance_to(Vector2.ONE * 260.0 * scale_factor) < 1.0,
+		_expect(map_on_screen.size.distance_to(Vector2.ONE * 540.0 * scale_factor) < 1.0,
 			"Миникарта масштабируется равномерно при %s (факт: %s)" % [resolution, map_on_screen.size])
 	window.size = initial_size
 

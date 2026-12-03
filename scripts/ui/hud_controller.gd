@@ -39,8 +39,8 @@ func show_session_state(_previous: GameManager.GameState, state: GameManager.Gam
 		_controls_hint_timer.stop()
 
 
-func show_minimap(bounds: Rect2, texture: Texture2D, checkpoints: Array[Vector2]) -> void:
-	_minimap.set_map(bounds, texture, checkpoints)
+func show_minimap(bounds: Rect2, texture: Texture2D, checkpoints: Array[Vector2], start: Vector2, finish: Vector2) -> void:
+	_minimap.set_map(bounds, texture, checkpoints, start, finish)
 
 
 func update_navigation(_map_position: Vector2, view_heading: Vector2) -> void:
