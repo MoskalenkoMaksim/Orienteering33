@@ -223,6 +223,7 @@ func _test_map_triggers() -> void:
 	_expect(map_panel.is_visible_in_tree(), "Автоповтор M оставляет карту открытой")
 	await _test_navigation(hud, player)
 	await _test_hud_layout(hud)
+	_test_map_zoom(hud)
 	var finish := forest.get_node("Finish") as Node3D
 	var before_finish := GameManager.get_elapsed_seconds()
 	_expect(elapsed.visible and before_finish > 0.0, "После загрузки в PLAYING виден работающий таймер")
@@ -231,6 +232,9 @@ func _test_map_triggers() -> void:
 		and elapsed.text != "00:00", "Таймер и показания HUD обновляются при открытой карте")
 	_send_map_key()
 	_expect(not map_panel.visible, "Повторное нажатие M закрывает карту")
+	var closed_scale := minimap.scale
+	_send_map_wheel(MOUSE_BUTTON_WHEEL_UP)
+	_expect(minimap.scale.is_equal_approx(closed_scale), "Колесо не меняет масштаб закрытой карты")
 	player.position = finish.position
 	await _wait_for_physics()
 	_expect(GameManager.state == GameManager.GameState.PLAYING and GameManager.results == null
@@ -471,6 +475,7 @@ func _test_restarts(main: Node, spawn: Vector3, state_connections_in_menu: int) 
 			and hud.get_node("%NextCheckpoint").text.ends_with("1")
 			and hud.get_node("%ElapsedTime").text == "00:00"
 			and not hud.get_node("%MapPanel").visible
+			and minimap.scale.is_equal_approx(Vector2.ONE) and minimap.position.is_zero_approx()
 			and not hud.get_node("%CheckpointHint").visible
 			and not hud.get_node("%BoundaryHint").visible and minimap._captured_checkpoints.is_empty(),
 			"HUD и отметки миникарты сброшены")
@@ -611,17 +616,51 @@ func _test_hud_layout(hud: HUDController) -> void:
 		var layout := hud.get_node("Layout") as Control
 		var status := layout.get_node("Status") as Control
 		var map_panel := layout.get_node("MapPanel") as Control
-		var minimap := hud.get_node("%Minimap") as MinimapWidget
+		var map_viewport := hud.get_node("%MapViewport") as Control
 		var hud_rect := Rect2(Vector2.ZERO, layout.size)
 		_expect(hud_rect.encloses(status.get_rect()) and hud_rect.encloses(map_panel.get_rect())
 			and not status.get_rect().intersects(map_panel.get_rect()),
 			"Панели HUD помещаются в окне %s" % resolution)
-		var map_on_screen := window.get_final_transform() * minimap.get_global_transform_with_canvas() \
-			* Rect2(Vector2.ZERO, minimap.size)
-		var scale_factor := minf(resolution.x / 1152.0, resolution.y / 648.0)
-		_expect(map_on_screen.size.distance_to(Vector2.ONE * 540.0 * scale_factor) < 1.0,
-			"Миникарта масштабируется равномерно при %s (факт: %s)" % [resolution, map_on_screen.size])
+		var map_rect := map_viewport.get_global_rect()
+		_expect(map_rect.get_center().distance_to(hud_rect.get_center()) < 2.0
+			and map_rect.size.x > 0 and is_equal_approx(map_rect.size.x, map_rect.size.y),
+			"Квадратная карта расположена по центру при %s (факт: %s)" % [resolution, map_rect])
 	window.size = initial_size
+	await _wait_for_navigation()
+
+
+func _test_map_zoom(hud: HUDController) -> void:
+	var map_viewport := hud.get_node("%MapViewport") as Control
+	var minimap := hud.get_node("%Minimap") as MinimapWidget
+	var full_size := minimap.size
+	_expect(map_viewport.clip_contents and minimap.scale.is_equal_approx(Vector2.ONE),
+		"Карта открывается целиком, область просмотра обрезает увеличенные края")
+	for step in 10:
+		_send_map_wheel(MOUSE_BUTTON_WHEEL_UP)
+	var zoom := minimap.scale.x
+	_expect(zoom > 2.9 and zoom <= 3.0 and is_equal_approx(minimap.scale.y, zoom)
+		and (minimap.position + full_size * zoom * 0.5).is_equal_approx(full_size * 0.5),
+		"Колесо увеличивает оба слоя вокруг центра до трёх раз")
+	var arrow := InputEventKey.new()
+	arrow.keycode = KEY_RIGHT
+	arrow.pressed = true
+	for step in 30:
+		get_viewport().push_input(arrow)
+		arrow.echo = true
+	_expect(is_equal_approx(minimap.position.x + full_size.x * zoom, full_size.x),
+		"Стрелка сдвигает увеличенную карту до её края")
+	for step in 10:
+		_send_map_wheel(MOUSE_BUTTON_WHEEL_DOWN)
+	_expect(minimap.scale.is_equal_approx(Vector2.ONE) and minimap.position.is_zero_approx(),
+		"Уменьшение возвращает полную карту по центру")
+	_send_map_wheel(MOUSE_BUTTON_WHEEL_UP)
+
+
+func _send_map_wheel(button: MouseButton) -> void:
+	var event := InputEventMouseButton.new()
+	event.button_index = button
+	event.pressed = true
+	get_viewport().push_input(event)
 
 
 func _wait_for_navigation() -> void:

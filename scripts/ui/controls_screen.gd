@@ -20,6 +20,8 @@ func _on_visibility_changed() -> void:
 			"Бег — удерживайте %s" % _keys_for(&"sprint"),
 			"Обзор — движение мыши",
 			"Открыть / закрыть карту — %s" % _keys_for(&"toggle_map"),
+			"Масштаб карты — колесо мыши",
+			"Сдвиг увеличенной карты — стрелки",
 			"Закрыть этот экран — %s" % _keys_for(&"ui_cancel")
 		]))
 		_back_button.grab_focus()
