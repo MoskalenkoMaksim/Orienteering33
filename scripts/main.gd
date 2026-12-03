@@ -19,6 +19,7 @@ func _ready() -> void:
 	GameManager.state_changed.connect(_hud.show_session_state)
 	_world.boundary_contact_changed.connect(_hud.show_boundary_hint)
 	_world.minimap_loaded.connect(_hud.show_minimap)
+	_world.course_generated.connect(_hud.show_course)
 	_world.navigation_updated.connect(_hud.update_navigation)
 	_world.checkpoint_entered.connect(_on_checkpoint_entered)
 	_world.finish_entered.connect(_on_finish_entered)

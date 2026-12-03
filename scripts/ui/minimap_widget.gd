@@ -4,6 +4,7 @@ extends Control
 const COURSE := Color("#982579")
 const CAPTURED := Color("#723864")
 const RADIUS := 8.0
+const END_RADIUS := RADIUS + 2.0
 
 var _bounds: Rect2
 var _texture: Texture2D
@@ -26,11 +27,14 @@ func _ready() -> void:
 	_terrain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 
-func set_map(bounds: Rect2, texture: Texture2D, checkpoints: Array[Vector2],
-		start := Vector2.ZERO, finish := Vector2.ZERO) -> void:
+func set_terrain(bounds: Rect2, texture: Texture2D) -> void:
 	_bounds = bounds
 	_texture = texture
 	_terrain.texture = texture
+	queue_redraw()
+
+
+func set_course(start: Vector2, checkpoints: Array[Vector2], finish: Vector2) -> void:
 	_start = start
 	_finish = finish
 	_checkpoints = checkpoints
@@ -69,28 +73,39 @@ func _notification(what: int) -> void:
 func _draw() -> void:
 	if _texture == null or _checkpoints.is_empty():
 		return
-	var previous := map_to_local(_start)
-	var first := map_to_local(_checkpoints[0])
-	var tip := previous.direction_to(first) * (RADIUS + 2.0)
-	draw_polyline(PackedVector2Array([previous + tip, previous + tip.rotated(TAU / 3),
-		previous + tip.rotated(-TAU / 3), previous + tip]), COURSE, 2.1, true)
-	for point in _checkpoints:
-		var center := map_to_local(point)
-		_draw_leg(previous, center)
-		previous = center
+	var start := map_to_local(_start)
 	var finish := map_to_local(_finish)
-	_draw_leg(previous, finish)
-	draw_circle(finish, RADIUS + 2, COURSE, false, 1.8, true)
+	var centers := PackedVector2Array()
+	for point in _checkpoints:
+		centers.append(map_to_local(point))
+
+	_draw_leg(start, centers[0], END_RADIUS, RADIUS)
+	for index in range(1, centers.size()):
+		_draw_leg(centers[index - 1], centers[index], RADIUS, RADIUS)
+	_draw_leg(centers[-1], finish, RADIUS, END_RADIUS)
+
+	var tip := start.direction_to(centers[0]) * END_RADIUS
+	draw_polyline(PackedVector2Array([start + tip, start + tip.rotated(TAU / 3),
+		start + tip.rotated(-TAU / 3), start + tip]), COURSE, 2.1, true)
+	draw_circle(finish, END_RADIUS, COURSE, false, 1.8, true)
 	draw_circle(finish, RADIUS - 1, COURSE, false, 1.8, true)
-	for index in _checkpoints.size():
-		_draw_checkpoint(index + 1, map_to_local(_checkpoints[index]))
+	for index in centers.size():
+		_draw_checkpoint(index + 1, centers[index])
 
 
-func _draw_leg(from: Vector2, to: Vector2) -> void:
-	var gap := RADIUS + 2.5
-	if from.distance_to(to) > gap * 2:
-		var offset := from.direction_to(to) * gap
-		draw_line(from + offset, to - offset, COURSE, 1.4, true)
+func _draw_leg(from: Vector2, to: Vector2, from_radius: float, to_radius: float) -> void:
+	var endpoints := _leg_endpoints(from, to, from_radius, to_radius)
+	draw_line(endpoints[0], endpoints[1], COURSE, 1.4, true)
+
+
+static func _leg_endpoints(from: Vector2, to: Vector2, from_radius: float,
+		to_radius: float) -> PackedVector2Array:
+	var direction := from.direction_to(to)
+	var from_gap := from_radius + 1.5
+	var to_gap := to_radius + 1.5
+	# Сокращаем отступы на коротком перегоне, чтобы линия оставалась видимой.
+	var scale := minf(1.0, from.distance_to(to) * 0.75 / (from_gap + to_gap))
+	return PackedVector2Array([from + direction * from_gap * scale, to - direction * to_gap * scale])
 
 
 func _draw_checkpoint(id: int, center: Vector2) -> void:

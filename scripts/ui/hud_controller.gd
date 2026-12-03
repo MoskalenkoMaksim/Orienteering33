@@ -25,7 +25,7 @@ func reset_attempt() -> void:
 	show_elapsed_time(0)
 	_compass.set_heading(Vector2.UP)
 	_map_panel.hide()
-	_minimap.set_map(Rect2(), null, [])
+	_minimap.set_course(Vector2.ZERO, [], Vector2.ZERO)
 
 
 func show_session_state(_previous: GameManager.GameState, state: GameManager.GameState) -> void:
@@ -39,8 +39,12 @@ func show_session_state(_previous: GameManager.GameState, state: GameManager.Gam
 		_controls_hint_timer.stop()
 
 
-func show_minimap(bounds: Rect2, texture: Texture2D, checkpoints: Array[Vector2], start: Vector2, finish: Vector2) -> void:
-	_minimap.set_map(bounds, texture, checkpoints, start, finish)
+func show_minimap(bounds: Rect2, texture: Texture2D) -> void:
+	_minimap.set_terrain(bounds, texture)
+
+
+func show_course(start: Vector2, checkpoints: Array[Vector2], finish: Vector2) -> void:
+	_minimap.set_course(start, checkpoints, finish)
 
 
 func update_navigation(_map_position: Vector2, view_heading: Vector2) -> void:

@@ -432,6 +432,7 @@ func _test_restarts(main: Node, spawn: Vector3, state_connections_in_menu: int) 
 	var finish := main.get_node("FinishScreen") as FinishScreen
 	var retry := finish.get_node("%RetryButton") as Button
 	var menu := finish.get_node("%MenuButton") as Button
+	var minimap := hud.get_node("%Minimap") as MinimapWidget
 	var world_signal_connections := world.get_signal_connection_list(&"checkpoint_entered").size()
 	var captures: Array[int] = []
 	score.checkpoint_captured.connect(func(id: int, _count: int) -> void: captures.append(id))
@@ -443,7 +444,8 @@ func _test_restarts(main: Node, spawn: Vector3, state_connections_in_menu: int) 
 		retry.pressed.emit()
 		_expect(GameManager.state == GameManager.GameState.LOADING
 			and not GameManager.restart_game() and GameManager.get_elapsed_seconds() == 0.0
-			and GameManager.results == null and score.captured_count == 0 and not finish.visible,
+			and GameManager.results == null and score.captured_count == 0 and not finish.visible
+			and minimap._checkpoints.is_empty(),
 			"Повтор %d сбрасывает время, результат и счёт до загрузки" % (attempt + 1))
 		await GameManager.state_changed
 		await _wait_for_physics()
@@ -463,7 +465,8 @@ func _test_restarts(main: Node, spawn: Vector3, state_connections_in_menu: int) 
 			and GameManager.state_changed.get_connections().size() == state_connections_in_menu + 1
 			and world.get_signal_connection_list(&"checkpoint_entered").size() == world_signal_connections,
 			"Число КП и подключений сигналов одинаково на каждой попытке")
-		var minimap := hud.get_node("%Minimap") as MinimapWidget
+		_expect(minimap._checkpoints == world.map_config.checkpoints,
+			"После перезапуска на карте показана новая дистанция в порядке прохождения")
 		_expect(hud.visible and hud.get_node("%CheckpointProgress").text == "КП: 0 / 8"
 			and hud.get_node("%NextCheckpoint").text.ends_with("1")
 			and hud.get_node("%ElapsedTime").text == "00:00"
@@ -473,6 +476,9 @@ func _test_restarts(main: Node, spawn: Vector3, state_connections_in_menu: int) 
 			"HUD и отметки миникарты сброшены")
 		for node in checkpoints.get_children():
 			var checkpoint := node as Checkpoint
+			var point := Vector2(checkpoint.position.x, checkpoint.position.z)
+			_expect(minimap._checkpoints.get(checkpoint.checkpoint_id - 1) == point,
+				"На карте и в новом 3D-мире совпадают координаты КП %d" % checkpoint.checkpoint_id)
 			_expect(checkpoint.get_node("Number").text == "КП %d" % checkpoint.checkpoint_id
 				and checkpoint.player_entered.get_connections().size() == 1,
 				"КП имеет исходную метку и одно подключение")
@@ -573,14 +579,26 @@ func _test_navigation(hud: HUDController, player: OrienteeringPlayer) -> void:
 	var test_map := MinimapWidget.new()
 	add_child(test_map)
 	var texture := ImageTexture.create_from_image(Image.create_empty(200, 100, false, Image.FORMAT_RGB8))
-	test_map.set_map(Rect2(-80, 120, 200, 100), texture, [])
+	test_map.set_terrain(Rect2(-80, 120, 200, 100), texture)
 	test_map.size = Vector2(300, 240)
 	_expect(test_map.map_to_local(Vector2(-80, 120)).is_equal_approx(Vector2(0, 45)),
 		"Несимметричные границы и отступ сверху учитываются")
 	test_map.size = Vector2(240, 100)
 	_expect(test_map.map_to_local(Vector2(120, 220)).is_equal_approx(Vector2(220, 100)),
 		"После изменения размера маркер учитывает боковое поле")
+	test_map.set_course(Vector2(-40, 160), [Vector2(45, 170)], Vector2(90, 200))
+	_expect(test_map._terrain.texture == texture
+		and test_map.map_to_local(Vector2(120, 220)).is_equal_approx(Vector2(220, 100)),
+		"Новая дистанция сохраняет подложку и её проекцию")
 	test_map.queue_free()
+
+	var normal_leg := MinimapWidget._leg_endpoints(Vector2.ZERO, Vector2(40, 0), 10, 8)
+	_expect(normal_leg[0].is_equal_approx(Vector2(11.5, 0))
+		and normal_leg[1].is_equal_approx(Vector2(30.5, 0)),
+		"Прямой перегон учитывает внешние размеры символов")
+	var short_leg := MinimapWidget._leg_endpoints(Vector2.ZERO, Vector2(13.5, 0), 10, 8)
+	_expect(short_leg[0].x > 0.0 and short_leg[0].x < short_leg[1].x and short_leg[1].x < 13.5,
+		"Короткий перегон остаётся видимым между пунктами")
 
 
 func _test_hud_layout(hud: HUDController) -> void:
