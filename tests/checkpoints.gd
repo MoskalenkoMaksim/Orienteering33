@@ -641,6 +641,7 @@ func _test_navigation(hud: HUDController, player: OrienteeringPlayer) -> void:
 	await _wait_for_navigation()
 	var map_transform := minimap.get_global_transform()
 	var texture_rect := minimap._texture_rect()
+	var sheet_scale := minimap._sheet_transform(texture_rect).get_scale()
 	var legend_transform := legend.get_global_transform()
 	var directions := [Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT,
 		Vector2(1, -1).normalized()]
@@ -661,8 +662,9 @@ func _test_navigation(hud: HUDController, player: OrienteeringPlayer) -> void:
 		var transform := minimap._sheet_transform(texture_rect)
 		_expect(transform.basis_xform(Vector2.UP).normalized().is_equal_approx(north_on_dial[index])
 			and (transform * texture_rect.get_center()).is_equal_approx(texture_rect.get_center())
+			and transform.get_scale().is_equal_approx(sheet_scale)
 			and legend.get_global_transform().is_equal_approx(legend_transform),
-			"Экранная карта поворачивается вокруг центра, легенда неподвижна")
+			"Экранная карта поворачивается вокруг центра в одном масштабе, легенда неподвижна")
 		var hand_rect := instruments.cartography._texture_rect()
 		var hand_transform := instruments.cartography._sheet_transform(hand_rect)
 		var hand_north := hand_transform.basis_xform(Vector2.UP)

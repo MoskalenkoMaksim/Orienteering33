@@ -64,13 +64,13 @@ func _texture_rect() -> Rect2:
 
 func _sheet_transform(rect: Rect2) -> Transform2D:
 	var center := rect.get_center()
-	var rotation_basis := Transform2D(Vector2.UP.angle_to(_north), Vector2.ZERO)
-	var rotated_size := (rotation_basis * Rect2(-rect.size * 0.5, rect.size)).size
-	if rotated_size.x <= 0.0 or rotated_size.y <= 0.0:
+	var diagonal := rect.size.length()
+	if diagonal <= 0.0:
 		return Transform2D.IDENTITY
-	# При исходном масштабе весь лист помещается даже при повороте по диагонали.
-	var fit := minf(1.0, minf(size.x / rotated_size.x, size.y / rotated_size.y))
-	return rotation_basis.scaled(Vector2.ONE * fit).translated(center - rotation_basis * center * fit)
+	# Запас под диагональ сохраняет один масштаб для всех углов поворота.
+	var fit := minf(size.x, size.y) / diagonal
+	var angle := Vector2.UP.angle_to(_north)
+	return Transform2D(angle, Vector2.ONE * fit, 0.0, center - center.rotated(angle) * fit)
 
 
 func _notification(what: int) -> void:
@@ -82,8 +82,7 @@ func _draw() -> void:
 	if _texture == null:
 		return
 	var rect := _texture_rect()
-	var sheet := _sheet_transform(rect)
-	draw_set_transform_matrix(sheet)
+	draw_set_transform_matrix(_sheet_transform(rect))
 	draw_texture_rect(_texture, rect, false)
 	if _checkpoints.is_empty():
 		return
@@ -106,10 +105,8 @@ func _draw() -> void:
 	for index in centers.size():
 		_draw_checkpoint(index + 1, centers[index])
 
-	draw_set_transform_matrix(Transform2D.IDENTITY)
-	var sheet_bounds := sheet * rect
 	for index in centers.size():
-		_draw_checkpoint_label(index + 1, sheet * centers[index], sheet_bounds)
+		_draw_checkpoint_label(index + 1, centers[index], rect)
 
 
 func _draw_leg(from: Vector2, to: Vector2, from_radius: float, to_radius: float) -> void:
