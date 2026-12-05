@@ -82,34 +82,61 @@ layout_mode = 1
 mouse_filter = 2
 theme_type_variation = &"HUDPanel"
 
-[node name="Sheet" type="VBoxContainer" parent="Layout/MapPanel"]
+[node name="MapContent" type="HBoxContainer" parent="Layout/MapPanel"]
+unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
+theme_override_constants/separation = 20
 
-[node name="MapKey" type="Label" parent="Layout/MapPanel/Sheet"]
+[node name="Sheet" type="VBoxContainer" parent="Layout/MapPanel/MapContent"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+size_flags_horizontal = 3
+
+[node name="MapKey" type="Label" parent="Layout/MapPanel/MapContent/Sheet"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 14
 text = "↑ Север     ·     Сечение рельефа 5 м"
 horizontal_alignment = 1
 
-[node name="MapViewport" type="Control" parent="Layout/MapPanel/Sheet"]
+[node name="MapViewport" type="Control" parent="Layout/MapPanel/MapContent/Sheet"]
 unique_name_in_owner = true
 clip_contents = true
 layout_mode = 2
 size_flags_vertical = 3
 mouse_filter = 2
 
-[node name="Minimap" type="Control" parent="Layout/MapPanel/Sheet/MapViewport"]
+[node name="Minimap" type="Control" parent="Layout/MapPanel/MapContent/Sheet/MapViewport"]
 unique_name_in_owner = true
 layout_mode = 0
 mouse_filter = 2
 script = ExtResource("3")
 
-[node name="MapControls" type="Label" parent="Layout/MapPanel/Sheet"]
+[node name="MapControls" type="Label" parent="Layout/MapPanel/MapContent/Sheet"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 14
 text = "Колесо — масштаб   ·   ←↑↓→ — сдвиг"
 horizontal_alignment = 1
+
+[node name="Legend" type="VBoxContainer" parent="Layout/MapPanel/MapContent"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(350, 0)
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 12
+
+[node name="LegendHeader" type="Label" parent="Layout/MapPanel/MapContent/Legend"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
+text = "№  ·  код  ·  ориентир"
+
+[node name="CourseLegend" type="RichTextLabel" parent="Layout/MapPanel/MapContent/Legend"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/line_separation = 8
+theme_override_font_sizes/normal_font_size = 23
 
 [node name="BoundaryHint" type="Label" parent="Layout"]
 unique_name_in_owner = true

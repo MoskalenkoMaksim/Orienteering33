@@ -15,7 +15,7 @@ const CUT_EARTH_COLOR := Color("#69513c")
 const WATER_SHADER := preload("res://assets/shaders/forest_water.gdshader")
 const NEIGHBORS := [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
 
-enum CourseCell { BLOCKED = 1, TOO_CLOSE = 2, VISITED = 4 }
+enum CourseCell { BLOCKED = 1, VISITED = 2, REACHABLE = 4 }
 
 var _bounds: Rect2
 var _cells: Vector2i
@@ -173,15 +173,15 @@ func ground_position(point: Vector2) -> Vector3:
 	return Vector3(point.x, _sample_grid(point, _heights), point.y)
 
 
-func reachable_checkpoint_sites(start: Vector2, max_grade: float,
-		player_clearance: float, checkpoint_clearance: float) -> Array[Vector2]:
+func reachable_checkpoint_sites(start: Vector2, sites: Array[MapConfig.CheckpointSite],
+		max_grade: float, player_clearance: float,
+		checkpoint_clearance: float) -> Array[MapConfig.CheckpointSite]:
 	var flags := PackedByteArray()
 	flags.resize(_cells.x * _cells.y)
 	for footprint in _obstacle_footprints:
 		var center := Vector2(footprint.x, footprint.y)
-		var clear_radius := footprint.z + checkpoint_clearance
 		var player_radius := footprint.z + player_clearance
-		var reach := Vector2.ONE * maxf(clear_radius, player_radius)
+		var reach := Vector2.ONE * player_radius
 		var first := _terrain_cell(center - reach)
 		var last := _terrain_cell(center + reach)
 		for z in range(first.y, last.y + 1):
@@ -191,26 +191,18 @@ func reachable_checkpoint_sites(start: Vector2, max_grade: float,
 				var closest := center.clamp(origin, origin + _step)
 				if center.distance_squared_to(closest) <= player_radius * player_radius:
 					flags[index] |= CourseCell.BLOCKED
-				if center.distance_squared_to(origin + _step * 0.5) <= clear_radius * clear_radius:
-					flags[index] |= CourseCell.TOO_CLOSE
-
-	var sites: Array[Vector2] = []
 	var start_cell := _terrain_cell(start)
 	var queue: Array[Vector2i] = [start_cell]
 	flags[start_cell.y * _cells.x + start_cell.x] |= CourseCell.VISITED
 	var next := 0
-	var inner_bounds := _bounds.grow(-checkpoint_clearance)
 	var grade_squared := max_grade * max_grade
 	while next < queue.size():
 		var cell := queue[next]
 		next += 1
-		var cell_flags := flags[cell.y * _cells.x + cell.x]
-		if cell_flags & CourseCell.BLOCKED or not _cell_has_walkable_slope(cell, grade_squared):
+		var cell_index := cell.y * _cells.x + cell.x
+		if flags[cell_index] & CourseCell.BLOCKED or not _cell_has_walkable_slope(cell, grade_squared):
 			continue
-		var point := _bounds.position + (Vector2(cell) + Vector2(0.5, 0.5)) * _step
-		if not (cell_flags & CourseCell.TOO_CLOSE) and inner_bounds.has_point(point) \
-				and water_depth_at(ground_position(point)) == 0.0:
-			sites.append(point)
+		flags[cell_index] |= CourseCell.REACHABLE
 		for offset: Vector2i in NEIGHBORS:
 			var neighbor := cell + offset
 			if neighbor.x < 0 or neighbor.y < 0 or neighbor.x >= _cells.x or neighbor.y >= _cells.y:
@@ -219,7 +211,24 @@ func reachable_checkpoint_sites(start: Vector2, max_grade: float,
 			if not (flags[index] & CourseCell.VISITED):
 				flags[index] |= CourseCell.VISITED
 				queue.append(neighbor)
-	return sites
+
+	var reachable: Array[MapConfig.CheckpointSite] = []
+	var inner_bounds := _bounds.grow(-checkpoint_clearance)
+	for site in sites:
+		var point := site.position
+		var cell := _terrain_cell(point)
+		if inner_bounds.has_point(point) and (flags[cell.y * _cells.x + cell.x] & CourseCell.REACHABLE) \
+				and water_depth_at(ground_position(point)) == 0.0 \
+				and _has_obstacle_clearance(point, checkpoint_clearance):
+			reachable.append(site)
+	return reachable
+
+
+func _has_obstacle_clearance(point: Vector2, clearance: float) -> bool:
+	for footprint in _obstacle_footprints:
+		if point.distance_squared_to(Vector2(footprint.x, footprint.y)) <= (footprint.z + clearance) ** 2:
+			return false
+	return true
 
 
 func _terrain_cell(point: Vector2) -> Vector2i:

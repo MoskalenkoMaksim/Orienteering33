@@ -6,6 +6,12 @@ const ROUTE_SIZE := 8
 const RESULT := ScoreManager.CaptureResult
 const CheckpointGenerator := preload("res://scripts/world/checkpoint_generator.gd")
 
+class WorldWithTooFewSites extends WorldManager:
+	func _read_config(data: Dictionary, map_id: StringName) -> MapConfig:
+		var config := super._read_config(data, map_id)
+		config.checkpoint_sites.resize(7)
+		return config
+
 var _score: ScoreManager
 var _captured: Array[Vector2i] = []
 var _wrong_order: Array[Vector2i] = []
@@ -35,10 +41,11 @@ func _ready() -> void:
 	_test_reset()
 	_test_checkpoint_settings()
 	_test_disconnected_checkpoint_sites()
+	_test_insufficient_checkpoint_sites()
 	await _test_map_triggers()
 
 	if _failures == 0:
-		print("Ф1–Ф12: проверки меню, рельефа, управления, HUD, генерации КП, финиша, звука и перезапуска пройдены.")
+		print("Ф1–Ф12, Ф14: проверки меню, рельефа, управления, HUD, генерации и легенды КП, финиша, звука и перезапуска пройдены.")
 	get_tree().quit(0 if _failures == 0 else 1)
 
 
@@ -109,6 +116,25 @@ func _test_checkpoint_settings() -> void:
 	_expect(not manager._read_checkpoint_generation({"count": 2.5}, settings)
 		and not manager._read_checkpoint_generation({"seed": "9223372036854775808"}, settings),
 		"Дробное число КП и переполнение seed отклоняются")
+	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/maps/map_01.json"))
+	var last: Dictionary = data.checkpoint_sites[-1]
+	var original := last.duplicate()
+	last.code = data.checkpoint_sites[0].code
+	_expect(manager._read_config(data, &"map_01") == null, "JSON отклоняет повтор кода")
+	last.code = original.code
+	last.position = data.checkpoint_sites[0].position
+	_expect(manager._read_config(data, &"map_01") == null, "JSON отклоняет повтор координат")
+	last.position = original.position
+	last.description = " "
+	_expect(manager._read_config(data, &"map_01") == null, "JSON требует описание ориентира")
+	manager.free()
+
+
+func _test_insufficient_checkpoint_sites() -> void:
+	var manager := WorldWithTooFewSites.new()
+	_expect(manager.load_map(&"map_01") == ERR_CANT_CREATE and manager.map_config == null
+		and manager.get_child_count() == 0 and manager.last_error.contains("8 КП"),
+		"Нехватка мест завершает загрузку ошибкой без частично размещённых КП")
 	manager.free()
 
 
@@ -119,12 +145,15 @@ func _test_disconnected_checkpoint_sites() -> void:
 	config.finish = Vector2(12, 68)
 	for z in range(2, 80, 2):
 		config.rocks.append(Vector3(40, z, 4))
+	config.checkpoint_sites = [
+		MapConfig.CheckpointSite.new(Vector2(24.25, 40.75), 31, "доступное место"),
+		MapConfig.CheckpointSite.new(Vector2(40, 40), 32, "препятствие"),
+		MapConfig.CheckpointSite.new(Vector2(64, 40), 33, "за препятствием"),
+	]
 	var world := ForestMap.new()
 	world.build(config)
-	var sites := world.reachable_checkpoint_sites(config.start, 0.5, 0.36, 2.0)
-	_expect(not sites.is_empty(), "Свободная часть карты содержит места для КП")
-	for point in sites:
-		_expect(point.x <= 34, "КП исключён из препятствия и области, отделённой от старта")
+	var sites := world.reachable_checkpoint_sites(config.start, config.checkpoint_sites, 0.5, 0.36, 2.0)
+	_expect(sites == [config.checkpoint_sites[0]], "Сохраняются точные координаты доступного места, изолированные и занятые места отсекаются")
 	config.checkpoint_generation.count = 2
 	config.checkpoint_generation.min_distance = 115.0
 	var rng := RandomNumberGenerator.new()
@@ -140,19 +169,41 @@ func _test_seeded_checkpoint_generation(config: MapConfig, forest: ForestMap, pl
 	var rng := RandomNumberGenerator.new()
 	rng.seed = config.checkpoint_seed
 	var capsule: CapsuleShape3D = player.get_node("CollisionShape3D").shape
-	_expect(CheckpointGenerator.generate(forest, config, rng,
-		capsule.radius + player.safe_margin, player.floor_max_angle) == route,
-		"Seed воспроизводит координаты и порядок сгенерированных КП")
-	for index in route.size():
-		var point := route[index]
-		_expect(forest.water_depth_at(forest.ground_position(point)) == 0.0,
-			"КП находится на суше")
-		_expect(point.distance_to(config.start) >= settings.start_finish_clearance
-			and point.distance_to(config.finish) >= settings.start_finish_clearance,
-			"КП удалён от старта и финиша")
+	var clearance := capsule.radius + player.safe_margin
+	var grade := tan(minf(deg_to_rad(settings.max_slope_degrees), player.floor_max_angle))
+	var reachable := forest.reachable_checkpoint_sites(config.start, config.checkpoint_sites, grade,
+		clearance, CheckpointGenerator.CHECKPOINT_CLEARANCE)
+	for index in config.checkpoint_sites.size():
+		var site := config.checkpoint_sites[index]
+		_expect(reachable.has(site), "Место %d доступно со старта и находится на суше" % site.code)
+		_expect(site.position.distance_to(config.start) >= settings.start_finish_clearance
+			and site.position.distance_to(config.finish) >= settings.start_finish_clearance,
+			"Место %d удалено от старта и финиша" % site.code)
 		for earlier in index:
-			_expect(point.distance_to(route[earlier]) >= settings.min_distance,
-				"Между КП выдержано минимальное расстояние")
+			_expect(site.position.distance_to(config.checkpoint_sites[earlier].position) >= settings.min_distance,
+				"Места каталога разнесены на требуемое расстояние")
+	_expect(CheckpointGenerator.generate(forest, config, rng, clearance, player.floor_max_angle) == route,
+		"Seed воспроизводит места и порядок сгенерированных КП")
+	var distinct_routes: Dictionary[String, bool] = {}
+	for seed_value in [7, 42, 101, 5731]:
+		rng.seed = seed_value
+		var generated := CheckpointGenerator.generate(forest, config, rng, clearance, player.floor_max_angle)
+		_expect(generated.size() == ROUTE_SIZE, "Seed %d строит полную дистанцию" % seed_value)
+		var codes := PackedStringArray()
+		for index in generated.size():
+			var site := generated[index]
+			var point := site.position
+			_expect(reachable.has(site) and not codes.has(str(site.code)),
+				"Дистанция содержит доступные места из каталога с уникальными кодами")
+			codes.append(str(site.code))
+			_expect(point.distance_to(config.start) >= settings.start_finish_clearance
+				and point.distance_to(config.finish) >= settings.start_finish_clearance,
+				"КП удалён от старта и финиша")
+			for earlier in index:
+				_expect(point.distance_to(generated[earlier].position) >= settings.min_distance,
+					"Между КП выдержано минимальное расстояние")
+		distinct_routes[",".join(codes)] = true
+	_expect(distinct_routes.size() == 4, "Четыре seed дают разные дистанции")
 
 
 func _test_map_triggers() -> void:
@@ -218,6 +269,7 @@ func _test_map_triggers() -> void:
 	_test_landforms(world.map_config, forest)
 	_test_seeded_checkpoint_generation(world.map_config, forest, player)
 	var route := world.map_config.checkpoints.duplicate()
+	_test_course_legend(hud, route)
 	_expect(minimap._checkpoints == route, "Миникарта показывает сгенерированные КП в порядке дистанции")
 	_expect(minimap._start == world.map_config.start and minimap._finish == world.map_config.finish,
 		"Слой дистанции получает старт и финиш из конфигурации мира")
@@ -270,12 +322,12 @@ func _test_map_triggers() -> void:
 		var checkpoint := checkpoints.get_child(index) as Checkpoint
 		_expect(checkpoint.checkpoint_id == index + 1, "Номер КП задан порядком дистанции")
 		_expect(checkpoint.position.is_equal_approx(
-			forest.ground_position(route[index])), "КП сохраняет сгенерированные координаты при прохождении")
+			forest.ground_position(route[index].position)), "КП сохраняет сгенерированные координаты при прохождении")
 		var number := checkpoint.get_node("Number") as Label3D
-		var front_plate := checkpoint.get_node("Equipment/FrontPlate/FrontNumber") as Label3D
-		var back_plate := checkpoint.get_node("Equipment/BackPlate/BackNumber") as Label3D
-		_expect(front_plate.text == str(checkpoint.checkpoint_id) and back_plate.text == front_plate.text,
-			"Обе стороны таблички показывают идентификатор КП")
+		var front_plate := checkpoint.get_node("Equipment/FrontPlate/FrontCode") as Label3D
+		var back_plate := checkpoint.get_node("Equipment/BackPlate/BackCode") as Label3D
+		_expect(checkpoint.site == route[index] and front_plate.text == str(route[index].code)
+			and back_plate.text == front_plate.text, "Обе стороны таблички показывают код места из записи маршрута")
 		_expect(not number.visible, "Визуальная отметка скрыта до взятия КП")
 		player.position = checkpoint.position
 		await _wait_for_physics()
@@ -463,7 +515,7 @@ func _test_restarts(main: Node, spawn: Vector3, state_connections_in_menu: int) 
 		_expect(GameManager.state == GameManager.GameState.LOADING
 			and not GameManager.restart_game() and GameManager.get_elapsed_seconds() == 0.0
 			and GameManager.results == null and score.captured_count == 0 and not finish.visible
-			and minimap._checkpoints.is_empty(),
+			and minimap._checkpoints.is_empty() and hud.get_node("%CourseLegend").text.is_empty(),
 			"Повтор %d сбрасывает время, результат и счёт до загрузки" % (attempt + 1))
 		await GameManager.state_changed
 		await _wait_for_physics()
@@ -489,6 +541,7 @@ func _test_restarts(main: Node, spawn: Vector3, state_connections_in_menu: int) 
 			"Число КП и подключений сигналов одинаково на каждой попытке")
 		_expect(minimap._checkpoints == world.map_config.checkpoints,
 			"После перезапуска на карте показана новая дистанция в порядке прохождения")
+		_test_course_legend(hud, world.map_config.checkpoints)
 		_expect(hud.visible and hud.get_node("%CheckpointProgress").text == "КП: 0 / 8"
 			and hud.get_node("%NextCheckpoint").text.ends_with("1")
 			and hud.get_node("%ElapsedTime").text == "00:00"
@@ -500,7 +553,7 @@ func _test_restarts(main: Node, spawn: Vector3, state_connections_in_menu: int) 
 		for node in checkpoints.get_children():
 			var checkpoint := node as Checkpoint
 			var point := Vector2(checkpoint.position.x, checkpoint.position.z)
-			_expect(minimap._checkpoints.get(checkpoint.checkpoint_id - 1) == point,
+			_expect(minimap._checkpoints[checkpoint.checkpoint_id - 1].position == point,
 				"На карте и в новом 3D-мире совпадают координаты КП %d" % checkpoint.checkpoint_id)
 			_expect(checkpoint.get_node("Number").text == "КП %d" % checkpoint.checkpoint_id
 				and checkpoint.player_entered.get_connections().size() == 1,
@@ -613,7 +666,8 @@ func _test_navigation(hud: HUDController, player: OrienteeringPlayer) -> void:
 	test_map.size = Vector2(240, 100)
 	_expect(test_map.map_to_local(Vector2(120, 220)).is_equal_approx(Vector2(220, 100)),
 		"После изменения размера маркер учитывает боковое поле")
-	test_map.set_course(Vector2(-40, 160), [Vector2(45, 170)], Vector2(90, 200))
+	test_map.set_course(Vector2(-40, 160), [MapConfig.CheckpointSite.new(Vector2(45, 170), 31, "ориентир")],
+		Vector2(90, 200))
 	_expect(test_map._terrain.texture == texture
 		and test_map.map_to_local(Vector2(120, 220)).is_equal_approx(Vector2(220, 100)),
 		"Новая дистанция сохраняет подложку и её проекцию")
@@ -626,6 +680,16 @@ func _test_navigation(hud: HUDController, player: OrienteeringPlayer) -> void:
 	var short_leg := MinimapWidget._leg_endpoints(Vector2.ZERO, Vector2(13.5, 0), 10, 8)
 	_expect(short_leg[0].x > 0.0 and short_leg[0].x < short_leg[1].x and short_leg[1].x < 13.5,
 		"Короткий перегон остаётся видимым между пунктами")
+
+
+func _test_course_legend(hud: HUDController, route: Array[MapConfig.CheckpointSite]) -> void:
+	var legend := hud.get_node("%CourseLegend") as RichTextLabel
+	var lines := legend.text.split("\n", false)
+	_expect(lines.size() == route.size(), "В легенде по одной строке на КП")
+	for index in mini(lines.size(), route.size()):
+		var site := route[index]
+		_expect(lines[index] == "%d · %d · %s" % [index + 1, site.code, site.description],
+			"Легенда показывает номер, код и ориентир из маршрута")
 
 
 func _test_hud_layout(hud: HUDController) -> void:
@@ -644,6 +708,11 @@ func _test_hud_layout(hud: HUDController) -> void:
 			and not status.get_rect().intersects(map_panel.get_rect()),
 			"Панели HUD помещаются в окне %s" % resolution)
 		var map_rect := map_viewport.get_global_rect()
+		var legend := hud.get_node("%CourseLegend") as RichTextLabel
+		var legend_rect := legend.get_global_rect()
+		_expect(hud_rect.encloses(legend_rect) and not map_rect.intersects(legend_rect)
+			and legend_rect.size.y >= legend.get_content_height(),
+			"Восемь строк легенды помещаются рядом с картой при %s" % resolution)
 		_expect(map_rect.get_center().distance_to(hud_rect.get_center()) < 2.0
 			and map_rect.size.x > 0 and is_equal_approx(map_rect.size.x, map_rect.size.y),
 			"Квадратная карта расположена по центру при %s (факт: %s)" % [resolution, map_rect])

@@ -8,10 +8,25 @@
     "min_distance": 75,
     "start_finish_clearance": 25,
     "max_slope_degrees": 30,
-    "landmark_share": 0.5,
-    "landmark_range": 16,
     "seed": null
   },
+  "checkpoint_sites": [
+    {"position":[-65,-111], "code":31, "description":"северный край ямы"},
+    {"position":[-214,200], "code":32, "description":"западный край ямы"},
+    {"position":[108,249], "code":33, "description":"южный край ямы"},
+    {"position":[-376,-43], "code":34, "description":"западный конец канавы"},
+    {"position":[251,299], "code":35, "description":"южный конец канавы"},
+    {"position":[135,-122], "code":36, "description":"берег у начала ручья"},
+    {"position":[140,112], "code":37, "description":"восточный берег озера"},
+    {"position":[32,3], "code":38, "description":"перекрёсток троп"},
+    {"position":[302,86], "code":39, "description":"развилка троп"},
+    {"position":[-387,-168], "code":40, "description":"валун, с запада"},
+    {"position":[404,-268], "code":41, "description":"валун, с востока"},
+    {"position":[-306,305], "code":42, "description":"валун, с запада"},
+    {"position":[-24,306], "code":43, "description":"валун, с севера"},
+    {"position":[62,-246], "code":44, "description":"валун, с севера"},
+    {"position":[-209,-104], "code":45, "description":"валун, с запада"}
+  ],
   "hills": [
     [30,422,248,39],
     [-236,230,235,28],

@@ -7,7 +7,7 @@ signal checkpoint_entered(checkpoint_id: int)
 signal finish_entered
 signal instruments_ready(instruments: HandInstruments)
 signal minimap_loaded(bounds: Rect2, texture: Texture2D)
-signal course_generated(start: Vector2, checkpoints: Array[Vector2], finish: Vector2)
+signal course_generated(start: Vector2, checkpoints: Array[MapConfig.CheckpointSite], finish: Vector2)
 signal navigation_updated(map_position: Vector2, view_heading: Vector2)
 
 const MAP_DIRECTORY := "res://data/maps/"
@@ -112,15 +112,16 @@ func show_checkpoint_captured(checkpoint_id: int) -> void:
 	checkpoint.show_captured()
 
 
-func _add_checkpoints(world: ForestMap, positions: Array[Vector2]) -> void:
+func _add_checkpoints(world: ForestMap, route: Array[MapConfig.CheckpointSite]) -> void:
 	var checkpoints := Node3D.new()
 	checkpoints.name = "Checkpoints"
 	world.add_child(checkpoints)
-	for index in positions.size():
+	for index in route.size():
 		var checkpoint := CHECKPOINT_SCENE.instantiate() as Checkpoint
 		checkpoint.checkpoint_id = index + 1
+		checkpoint.site = route[index]
 		checkpoint.name = "Checkpoint%d" % checkpoint.checkpoint_id
-		checkpoint.position = world.ground_position(positions[index])
+		checkpoint.position = world.ground_position(checkpoint.site.position)
 		checkpoint.player_entered.connect(checkpoint_entered.emit)
 		checkpoints.add_child(checkpoint)
 
@@ -171,6 +172,18 @@ func _read_config(data: Dictionary, map_id: StringName) -> MapConfig:
 
 	if not _read_checkpoint_generation(data.get("checkpoint_generation", {}), config.checkpoint_generation):
 		return null
+	var sites: Variant = data.get("checkpoint_sites")
+	if not sites is Array:
+		return _invalid_field("checkpoint_sites")
+	var positions: Dictionary[Vector2, bool] = {}
+	var codes: Dictionary[int, bool] = {}
+	for index in sites.size():
+		var site := _read_checkpoint_site(sites[index], config.bounds)
+		if site == null or positions.has(site.position) or codes.has(site.code):
+			return _invalid_field("checkpoint_sites[%d]" % index)
+		config.checkpoint_sites.append(site)
+		positions[site.position] = true
+		codes[site.code] = true
 
 	for field in ["hills", "trails", "trees", "rocks"]:
 		if not data.get(field) is Array:
@@ -199,8 +212,6 @@ func _read_checkpoint_generation(value: Variant, settings: MapConfig.CheckpointG
 		"min_distance": Vector2(4, 1700),
 		"start_finish_clearance": Vector2(4, 1700),
 		"max_slope_degrees": Vector2(1, 45),
-		"landmark_share": Vector2(0, 1),
-		"landmark_range": Vector2(0, 100),
 	}
 	for field in ranges:
 		var number: Variant = value.get(field, settings.get(field))
@@ -222,6 +233,22 @@ func _read_checkpoint_generation(value: Variant, settings: MapConfig.CheckpointG
 			return false
 		settings.seed = fixed_seed
 	return true
+
+
+func _read_checkpoint_site(entry: Variant, bounds: Rect2) -> MapConfig.CheckpointSite:
+	if not entry is Dictionary:
+		return null
+	var coordinates: Variant = entry.get("position")
+	var code: Variant = entry.get("code")
+	var description: Variant = entry.get("description")
+	if not _is_tuple(coordinates, 2) or not (code is int or code is float) \
+			or not _in_range(code, 1, 999) or code != int(code) or not description is String:
+		return null
+	var point := Vector2(coordinates[0], coordinates[1])
+	var caption: String = description.strip_edges()
+	if not bounds.has_point(point) or caption.is_empty() or caption.contains("\n") or caption.contains("\r"):
+		return null
+	return MapConfig.CheckpointSite.new(point, int(code), caption)
 
 
 func _read_landform(entry: Variant, bounds: Rect2) -> MapConfig.Landform:

@@ -7,9 +7,18 @@ class CheckpointGeneration:
 	var min_distance := 75.0
 	var start_finish_clearance := 25.0
 	var max_slope_degrees := 30.0
-	var landmark_share := 0.5
-	var landmark_range := 16.0
 	var seed := ""
+
+
+class CheckpointSite:
+	var position: Vector2
+	var code: int
+	var description: String
+
+	func _init(at: Vector2, site_code: int, landmark: String) -> void:
+		position = at
+		code = site_code
+		description = landmark
 
 
 class Landform:
@@ -51,8 +60,9 @@ var start: Vector2
 var finish: Vector2
 var checkpoint_generation := CheckpointGeneration.new()
 var checkpoint_seed: int
+var checkpoint_sites: Array[CheckpointSite] = []
 ## Порядок элементов совпадает с порядком на дистанции.
-var checkpoints: Array[Vector2] = []
+var checkpoints: Array[CheckpointSite] = []
 ## Центр X/Z, радиус и высота холма в метрах.
 var hills: Array[Vector4] = []
 var trails: Array[PackedVector2Array] = []

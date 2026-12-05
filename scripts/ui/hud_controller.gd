@@ -14,6 +14,10 @@ var _map_offset := Vector2.ZERO
 @onready var _status: PanelContainer = $Layout/Status
 @onready var _compass: CompassWidget = %Compass
 @onready var _map_panel: PanelContainer = %MapPanel
+@onready var _map_content: HBoxContainer = %MapContent
+@onready var _map_sheet: VBoxContainer = %Sheet
+@onready var _map_legend: VBoxContainer = %Legend
+@onready var _course_legend: RichTextLabel = %CourseLegend
 @onready var _map_viewport: Control = %MapViewport
 @onready var _minimap: MinimapWidget = %Minimap
 @onready var _elapsed_time: Label = %ElapsedTime
@@ -91,14 +95,16 @@ func _change_map_zoom(step: int) -> void:
 func _layout_map() -> void:
 	var panel_minimum := _map_panel.get_combined_minimum_size()
 	var panel_chrome := _map_panel.get_theme_stylebox(&"panel").get_minimum_size()
-	var available := _layout.size - Vector2(panel_chrome.x, panel_minimum.y)
+	var legend_width := _map_legend.get_combined_minimum_size().x + _map_content.get_theme_constant(&"separation")
+	var sheet_chrome := _map_sheet.get_combined_minimum_size().y + panel_chrome.y
+	var available := _layout.size - Vector2(panel_chrome.x + legend_width * 2.0, sheet_chrome)
 	# Оставляем место для таймера слева от карты или над ней.
 	var status_edge := _status.get_rect().end + Vector2(12.0, 12.0)
 	var side_below := minf(available.x - 32.0, available.y - status_edge.y * 2.0)
 	var side_beside := minf(available.x - status_edge.x * 2.0, available.y - 32.0)
 	var side := floorf(maxf(0.0, maxf(side_below, side_beside)))
-	_map_panel.size = Vector2(side + panel_chrome.x, side + panel_minimum.y).max(panel_minimum)
-	_map_panel.position = (_layout.size - _map_panel.size) * 0.5
+	_map_panel.size = Vector2(side + panel_chrome.x + legend_width, side + sheet_chrome).max(panel_minimum)
+	_map_panel.position = (_layout.size - _map_panel.size + Vector2(legend_width, 0.0)) * 0.5
 
 
 func _update_map_view() -> void:
@@ -118,7 +124,7 @@ func reset_attempt() -> void:
 	_map_zoom_level = MIN_MAP_ZOOM_LEVEL
 	_map_offset = Vector2.ZERO
 	_update_map_view()
-	_minimap.set_course(Vector2.ZERO, [], Vector2.ZERO)
+	show_course(Vector2.ZERO, [], Vector2.ZERO)
 
 
 func show_session_state(previous: GameManager.GameState, state: GameManager.GameState) -> void:
@@ -146,8 +152,14 @@ func show_minimap(bounds: Rect2, texture: Texture2D) -> void:
 	_minimap.set_terrain(bounds, texture)
 
 
-func show_course(start: Vector2, checkpoints: Array[Vector2], finish: Vector2) -> void:
+func show_course(start: Vector2, checkpoints: Array[MapConfig.CheckpointSite], finish: Vector2) -> void:
 	_minimap.set_course(start, checkpoints, finish)
+	var rows := PackedStringArray()
+	for index in checkpoints.size():
+		var site := checkpoints[index]
+		rows.append("%d · %d · %s" % [index + 1, site.code, site.description])
+	_course_legend.text = "\n".join(rows)
+	_course_legend.scroll_to_line(0)
 
 
 func update_navigation(_map_position: Vector2, view_heading: Vector2) -> void:

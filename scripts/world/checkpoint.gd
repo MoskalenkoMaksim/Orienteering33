@@ -4,16 +4,17 @@ extends Area3D
 signal player_entered(checkpoint_id: int)
 
 @export var checkpoint_id: int = 1
+var site: MapConfig.CheckpointSite
 
 @onready var _number: Label3D = $Number
-@onready var _front_number: Label3D = $Equipment/FrontPlate/FrontNumber
-@onready var _back_number: Label3D = $Equipment/BackPlate/BackNumber
+@onready var _front_code: Label3D = $Equipment/FrontPlate/FrontCode
+@onready var _back_code: Label3D = $Equipment/BackPlate/BackCode
 
 
 func _ready() -> void:
-	var plate_number := str(checkpoint_id)
-	_front_number.text = plate_number
-	_back_number.text = plate_number
+	if site != null:
+		_front_code.text = str(site.code)
+		_back_code.text = _front_code.text
 	_number.text = "КП %d" % checkpoint_id
 
 

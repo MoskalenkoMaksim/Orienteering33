@@ -8,15 +8,16 @@ const END_RADIUS := RADIUS + 2.0
 
 var _bounds: Rect2
 var _texture: Texture2D
-var _terrain := TextureRect.new()
+var _terrain: TextureRect
 var _start: Vector2
 var _finish: Vector2
-var _checkpoints: Array[Vector2] = []
+var _checkpoints: Array[MapConfig.CheckpointSite] = []
 var _captured_checkpoints: Dictionary[int, bool] = {}
 var _next_checkpoint := 0
 
 
 func _ready() -> void:
+	_terrain = TextureRect.new()
 	_terrain.name = "TerrainLayer"
 	_terrain.show_behind_parent = true
 	_terrain.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -34,7 +35,7 @@ func set_terrain(bounds: Rect2, texture: Texture2D) -> void:
 	queue_redraw()
 
 
-func set_course(start: Vector2, checkpoints: Array[Vector2], finish: Vector2) -> void:
+func set_course(start: Vector2, checkpoints: Array[MapConfig.CheckpointSite], finish: Vector2) -> void:
 	_start = start
 	_finish = finish
 	_checkpoints = checkpoints
@@ -76,8 +77,8 @@ func _draw() -> void:
 	var start := map_to_local(_start)
 	var finish := map_to_local(_finish)
 	var centers := PackedVector2Array()
-	for point in _checkpoints:
-		centers.append(map_to_local(point))
+	for site in _checkpoints:
+		centers.append(map_to_local(site.position))
 
 	_draw_leg(start, centers[0], END_RADIUS, RADIUS)
 	for index in range(1, centers.size()):

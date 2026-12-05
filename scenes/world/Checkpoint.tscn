@@ -91,9 +91,9 @@ radial_segments = 6
 albedo_color = Color(0.92, 0.92, 0.86, 1)
 roughness = 0.63
 
-[sub_resource type="BoxMesh" id="NumberPlate"]
+[sub_resource type="BoxMesh" id="CodePlate"]
 material = SubResource("PlateEnamel")
-size = Vector3(0.158, 0.094, 0.006)
+size = Vector3(0.25, 0.12, 0.006)
 
 [node name="Checkpoint" type="Area3D"]
 collision_layer = 0
@@ -176,26 +176,26 @@ mesh = SubResource("Indicator")
 
 [node name="FrontPlate" type="MeshInstance3D" parent="Equipment"]
 position = Vector3(0, 1.194, 0.025)
-mesh = SubResource("NumberPlate")
+mesh = SubResource("CodePlate")
 
-[node name="FrontNumber" type="Label3D" parent="Equipment/FrontPlate"]
+[node name="FrontCode" type="Label3D" parent="Equipment/FrontPlate"]
 position = Vector3(0, 0, 0.0035)
-pixel_size = 0.0024
+font_size = 44
+pixel_size = 0.0028
 modulate = Color(0.045, 0.053, 0.052, 1)
 outline_size = 0
-text = "1"
 
 [node name="BackPlate" type="MeshInstance3D" parent="Equipment"]
 position = Vector3(0, 1.194, -0.025)
 rotation_degrees = Vector3(0, 180, 0)
-mesh = SubResource("NumberPlate")
+mesh = SubResource("CodePlate")
 
-[node name="BackNumber" type="Label3D" parent="Equipment/BackPlate"]
+[node name="BackCode" type="Label3D" parent="Equipment/BackPlate"]
 position = Vector3(0, 0, 0.0035)
-pixel_size = 0.0024
+font_size = 44
+pixel_size = 0.0028
 modulate = Color(0.045, 0.053, 0.052, 1)
 outline_size = 0
-text = "1"
 
 [node name="Number" type="Label3D" parent="."]
 visible = false
