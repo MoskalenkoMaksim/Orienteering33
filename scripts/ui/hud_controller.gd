@@ -24,7 +24,6 @@ var _map_offset := Vector2.ZERO
 @onready var _boundary_hint: Label = %BoundaryHint
 @onready var _controls_hint: Label = %ControlsHint
 @onready var _controls_hint_timer: Timer = %ControlsHintTimer
-@onready var _pause_button: Button = %PauseButton
 @onready var _pause_overlay: Control = %PauseOverlay
 @onready var _resume_button: Button = %ResumeButton
 
@@ -33,7 +32,6 @@ func _ready() -> void:
 	_layout.resized.connect(_layout_map)
 	_status.resized.connect(_layout_map)
 	_map_viewport.resized.connect(_update_map_view)
-	_pause_button.pressed.connect(GameManager.pause_game)
 	_resume_button.pressed.connect(GameManager.resume_game)
 	%RestartButton.pressed.connect(GameManager.restart_game)
 	%MenuButton.pressed.connect(GameManager.return_to_menu)
@@ -126,7 +124,6 @@ func reset_attempt() -> void:
 func show_session_state(previous: GameManager.GameState, state: GameManager.GameState) -> void:
 	var paused := state == GameManager.GameState.PAUSED
 	visible = state == GameManager.GameState.PLAYING or paused
-	_pause_button.visible = not paused
 	_pause_overlay.visible = paused
 	_checkpoint_hint_timer.paused = paused
 	_controls_hint_timer.paused = paused
