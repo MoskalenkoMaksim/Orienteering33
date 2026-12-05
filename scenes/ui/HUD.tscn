@@ -151,9 +151,77 @@ offset_left = 16.0
 offset_top = -50.0
 offset_right = -16.0
 offset_bottom = -20.0
-text = "WASD — движение   •   Мышь — обзор   •   Shift — бег   •   G — карта в руках   •   M — экранная карта"
+text = "WASD — движение   •   Мышь — обзор   •   Shift — бег   •   G — карта в руках   •   M — экранная карта   •   Esc — пауза"
 label_settings = SubResource("HintSettings")
 horizontal_alignment = 1
+
+[node name="PauseButton" type="Button" parent="Layout"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -108.0
+offset_top = 16.0
+offset_right = -16.0
+offset_bottom = 60.0
+grow_horizontal = 0
+focus_mode = 0
+theme_override_font_sizes/font_size = 21
+tooltip_text = "Пауза (Esc). Tab — переключить захват курсора"
+text = "⚙  Tab"
+
+[node name="PauseOverlay" type="ColorRect" parent="Layout"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.028, 0.055, 0.041, 0.72)
+
+[node name="Center" type="CenterContainer" parent="Layout/PauseOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Panel" type="PanelContainer" parent="Layout/PauseOverlay/Center"]
+custom_minimum_size = Vector2(360, 0)
+layout_mode = 2
+
+[node name="Content" type="VBoxContainer" parent="Layout/PauseOverlay/Center/Panel"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Title" type="Label" parent="Layout/PauseOverlay/Center/Panel/Content"]
+layout_mode = 2
+theme_type_variation = &"ScreenTitle"
+text = "Пауза"
+horizontal_alignment = 1
+
+[node name="ResumeButton" type="Button" parent="Layout/PauseOverlay/Center/Panel/Content"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+theme_type_variation = &"PrimaryButton"
+text = "Продолжить"
+
+[node name="RestartButton" type="Button" parent="Layout/PauseOverlay/Center/Panel/Content"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+text = "Начать заново"
+
+[node name="MenuButton" type="Button" parent="Layout/PauseOverlay/Center/Panel/Content"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+text = "В главное меню"
 
 [node name="CheckpointHintTimer" type="Timer" parent="."]
 unique_name_in_owner = true

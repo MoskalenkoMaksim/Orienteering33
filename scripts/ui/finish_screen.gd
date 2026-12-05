@@ -18,7 +18,7 @@ func show_results(results: ScoreResults) -> void:
 		var status := "взят" if results.checkpoint_statuses[index] else "не взят"
 		statuses.append("КП %d — %s" % [index + 1, status])
 	_checkpoint_statuses.text = "\n".join(statuses)
-	_status_scroll.custom_minimum_size.y = minf(176.0, _checkpoint_statuses.get_minimum_size().y)
+	_status_scroll.custom_minimum_size.y = minf(208.0, _checkpoint_statuses.get_minimum_size().y)
 	_status_scroll.scroll_vertical = 0
 	show()
 	_retry_button.grab_focus()

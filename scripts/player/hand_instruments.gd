@@ -32,14 +32,15 @@ func _needle_material(color: Color) -> StandardMaterial3D:
 
 
 func _on_session_changed(_previous: GameManager.GameState, state: GameManager.GameState) -> void:
-	visible = state == GameManager.GameState.PLAYING
-	set_process_unhandled_key_input(visible)
+	var playing := state == GameManager.GameState.PLAYING
+	visible = playing or state == GameManager.GameState.PAUSED
+	set_process_unhandled_key_input(playing)
 	if not visible:
 		_raised = false
 		_lift = 0.0
 		_sheet.hide()
 		_sheet.position = LOWERED
-	set_process(false)
+	set_process(playing and _lift != (1.0 if _raised else 0.0))
 
 
 func _unhandled_key_input(event: InputEvent) -> void:

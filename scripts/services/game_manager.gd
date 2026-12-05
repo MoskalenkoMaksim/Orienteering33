@@ -4,7 +4,7 @@ extends Node
 signal state_changed(previous_state: GameState, new_state: GameState)
 signal controls_visibility_changed(visible: bool)
 
-enum GameState { MENU, LOADING, PLAYING, FINISHED }
+enum GameState { MENU, LOADING, PLAYING, FINISHED, PAUSED }
 
 var state: GameState:
 	get:
@@ -37,6 +37,14 @@ func get_elapsed_seconds() -> float:
 func start_game() -> bool:
 	if _controls_visible or (_state != GameState.MENU and _state != GameState.FINISHED):
 		return false
+	return _begin_attempt()
+
+
+func restart_game() -> bool:
+	return (_state == GameState.PAUSED or _state == GameState.FINISHED) and _begin_attempt()
+
+
+func _begin_attempt() -> bool:
 	if not is_instance_valid(_score) or not is_instance_valid(_timer):
 		return false
 	_timer.reset()
@@ -46,8 +54,20 @@ func start_game() -> bool:
 	return true
 
 
-func restart_game() -> bool:
-	return _state == GameState.FINISHED and start_game()
+func pause_game() -> bool:
+	if _state != GameState.PLAYING:
+		return false
+	_timer.stop()
+	_change_state(GameState.PAUSED)
+	return true
+
+
+func resume_game() -> bool:
+	if _state != GameState.PAUSED:
+		return false
+	_timer.start()
+	_change_state(GameState.PLAYING)
+	return true
 
 
 func show_controls() -> bool:
@@ -90,7 +110,7 @@ func finish_game() -> bool:
 
 
 func return_to_menu() -> bool:
-	if _state != GameState.FINISHED:
+	if _state != GameState.PAUSED and _state != GameState.FINISHED:
 		return false
 	_timer.reset()
 	_results = null

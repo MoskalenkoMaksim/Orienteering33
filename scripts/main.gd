@@ -45,7 +45,7 @@ func _bind_instruments(instruments: HandInstruments) -> void:
 
 
 func _on_state_changed(_previous: GameManager.GameState, state: GameManager.GameState) -> void:
-	_screen_background.visible = state != GameManager.GameState.PLAYING
+	_screen_background.visible = state != GameManager.GameState.PLAYING and state != GameManager.GameState.PAUSED
 	_menu.visible = state == GameManager.GameState.MENU or state == GameManager.GameState.LOADING
 	_menu.set_loading(state == GameManager.GameState.LOADING)
 	if state != GameManager.GameState.FINISHED:
