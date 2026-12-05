@@ -97,7 +97,7 @@ size_flags_horizontal = 3
 [node name="MapKey" type="Label" parent="Layout/MapPanel/MapContent/Sheet"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 14
-text = "↑ Север     ·     Сечение рельефа 5 м"
+text = "Сечение рельефа 5 м"
 horizontal_alignment = 1
 
 [node name="MapViewport" type="Control" parent="Layout/MapPanel/MapContent/Sheet"]

@@ -8,7 +8,7 @@ const END_RADIUS := RADIUS + 2.0
 
 var _bounds: Rect2
 var _texture: Texture2D
-var _terrain: TextureRect
+var _north := Vector2.UP
 var _start: Vector2
 var _finish: Vector2
 var _checkpoints: Array[MapConfig.CheckpointSite] = []
@@ -16,23 +16,19 @@ var _captured_checkpoints: Dictionary[int, bool] = {}
 var _next_checkpoint := 0
 
 
-func _ready() -> void:
-	_terrain = TextureRect.new()
-	_terrain.name = "TerrainLayer"
-	_terrain.show_behind_parent = true
-	_terrain.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_terrain.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	_terrain.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_terrain.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	add_child(_terrain)
-	_terrain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-
-
 func set_terrain(bounds: Rect2, texture: Texture2D) -> void:
 	_bounds = bounds
 	_texture = texture
-	_terrain.texture = texture
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	queue_redraw()
+
+
+func set_north(north: Vector2) -> bool:
+	if _north.is_equal_approx(north):
+		return false
+	_north = north
+	queue_redraw()
+	return true
 
 
 func set_course(start: Vector2, checkpoints: Array[MapConfig.CheckpointSite], finish: Vector2) -> void:
@@ -66,13 +62,30 @@ func _texture_rect() -> Rect2:
 	return Rect2((size - fitted_size) * 0.5, fitted_size)
 
 
+func _sheet_transform(rect: Rect2) -> Transform2D:
+	var center := rect.get_center()
+	var rotation_basis := Transform2D(Vector2.UP.angle_to(_north), Vector2.ZERO)
+	var rotated_size := (rotation_basis * Rect2(-rect.size * 0.5, rect.size)).size
+	if rotated_size.x <= 0.0 or rotated_size.y <= 0.0:
+		return Transform2D.IDENTITY
+	# При исходном масштабе весь лист помещается даже при повороте по диагонали.
+	var fit := minf(1.0, minf(size.x / rotated_size.x, size.y / rotated_size.y))
+	return rotation_basis.scaled(Vector2.ONE * fit).translated(center - rotation_basis * center * fit)
+
+
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_RESIZED:
 		queue_redraw()
 
 
 func _draw() -> void:
-	if _texture == null or _checkpoints.is_empty():
+	if _texture == null:
+		return
+	var rect := _texture_rect()
+	var sheet := _sheet_transform(rect)
+	draw_set_transform_matrix(sheet)
+	draw_texture_rect(_texture, rect, false)
+	if _checkpoints.is_empty():
 		return
 	var start := map_to_local(_start)
 	var finish := map_to_local(_finish)
@@ -93,6 +106,11 @@ func _draw() -> void:
 	for index in centers.size():
 		_draw_checkpoint(index + 1, centers[index])
 
+	draw_set_transform_matrix(Transform2D.IDENTITY)
+	var sheet_bounds := sheet * rect
+	for index in centers.size():
+		_draw_checkpoint_label(index + 1, sheet * centers[index], sheet_bounds)
+
 
 func _draw_leg(from: Vector2, to: Vector2, from_radius: float, to_radius: float) -> void:
 	var endpoints := _leg_endpoints(from, to, from_radius, to_radius)
@@ -112,14 +130,18 @@ static func _leg_endpoints(from: Vector2, to: Vector2, from_radius: float,
 func _draw_checkpoint(id: int, center: Vector2) -> void:
 	var color := CAPTURED if _captured_checkpoints.has(id) else COURSE
 	draw_circle(center, RADIUS, color, false, 3.2 if id == _next_checkpoint else 1.8, true)
+	if _captured_checkpoints.has(id):
+		draw_line(center + Vector2(-5, 6), center + Vector2(5, -6), color, 2.0, true)
+
+
+func _draw_checkpoint_label(id: int, center: Vector2, sheet_bounds: Rect2) -> void:
+	var color := CAPTURED if _captured_checkpoints.has(id) else COURSE
 	var font := get_theme_default_font()
 	var label := str(id)
 	var pos := center + Vector2(RADIUS + 2, -4)
 	var width := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
-	if pos.x + width > _texture_rect().end.x:
+	if pos.x + width > sheet_bounds.end.x:
 		pos.x = center.x - RADIUS - 2 - width
-	pos.y = maxf(pos.y, _texture_rect().position.y + font.get_ascent(16))
+	pos.y = maxf(pos.y, sheet_bounds.position.y + font.get_ascent(16))
 	draw_string_outline(font, pos, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 3, Color.WHITE)
 	draw_string(font, pos, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, color)
-	if _captured_checkpoints.has(id):
-		draw_line(center + Vector2(-5, 6), center + Vector2(5, -6), color, 2.0, true)

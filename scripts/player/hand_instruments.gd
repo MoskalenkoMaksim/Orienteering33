@@ -15,6 +15,7 @@ var _lift := 0.0
 func _ready() -> void:
 	var print_material := StandardMaterial3D.new()
 	print_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	print_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	print_material.albedo_texture = _viewport.get_texture()
 	$Map/Surface.material_override = print_material
 	$Compass/Needle/North.material_override = _needle_material(Color("#ec523a"))
@@ -63,7 +64,10 @@ func _process(delta: float) -> void:
 
 
 func update_heading(_position: Vector2, heading: Vector2) -> void:
-	$Compass/Needle.rotation.z = -heading.angle_to(Vector2.UP)
+	var north := CompassWidget.north_in_view(heading)
+	$Compass/Needle.rotation.z = north.angle_to(Vector2.UP)
+	if cartography.set_north(north) and _sheet.visible:
+		refresh_map()
 
 
 func refresh_map() -> void:

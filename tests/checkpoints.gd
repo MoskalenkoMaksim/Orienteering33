@@ -289,7 +289,7 @@ func _test_map_triggers() -> void:
 	_expect(map_panel.is_visible_in_tree(), "Автоповтор M оставляет карту открытой")
 	await _test_navigation(hud, player)
 	await _test_hud_layout(hud)
-	_test_map_zoom(hud)
+	await _test_map_zoom(hud, player)
 	var finish := forest.get_node("Finish") as Node3D
 	var before_finish := GameManager.get_elapsed_seconds()
 	_expect(elapsed.visible and before_finish > 0.0, "После загрузки в PLAYING виден работающий таймер")
@@ -547,9 +547,22 @@ func _test_restarts(main: Node, spawn: Vector3, state_connections_in_menu: int) 
 			and hud.get_node("%ElapsedTime").text == "00:00"
 			and not hud.get_node("%MapPanel").visible
 			and minimap.scale.is_equal_approx(Vector2.ONE) and minimap.position.is_zero_approx()
+			and minimap._north.is_equal_approx(Vector2.UP)
+			and instruments.cartography._north.is_equal_approx(Vector2.UP)
 			and not hud.get_node("%CheckpointHint").visible
 			and not hud.get_node("%BoundaryHint").visible and minimap._captured_checkpoints.is_empty(),
 			"HUD и отметки миникарты сброшены")
+		player.get_node("CameraController").rotation.y = -PI / 2.0
+		await _wait_for_navigation()
+		_send_map_key()
+		_send_map_key(false, KEY_G)
+		_expect(hud.get_node("%MapPanel").visible and instruments.get_node("Map").visible
+			and minimap._north.is_equal_approx(Vector2.LEFT)
+			and instruments.cartography._north.is_equal_approx(Vector2.LEFT),
+			"При первом открытии обе карты сразу ориентированы по текущему взгляду")
+		_send_map_key()
+		_send_map_key(false, KEY_G)
+		player.get_node("CameraController").rotation.y = 0.0
 		for node in checkpoints.get_children():
 			var checkpoint := node as Checkpoint
 			var point := Vector2(checkpoint.position.x, checkpoint.position.z)
@@ -616,28 +629,51 @@ func _send_mouse_motion(relative: Vector2) -> void:
 func _test_navigation(hud: HUDController, player: OrienteeringPlayer) -> void:
 	var compass := hud.get_node("%Compass") as CompassWidget
 	var minimap := hud.get_node("%Minimap") as MinimapWidget
-	var camera := player.get_node("CameraController") as Node3D
+	var pivot := player.get_node("CameraController") as Node3D
+	var camera := pivot.get_node("Camera3D") as Camera3D
+	var instruments := camera.get_node("HandInstruments") as HandInstruments
+	var surface := instruments.get_node("Map/Surface") as Node3D
+	var needle := instruments.get_node("Compass/Needle") as Node3D
+	var north_tip := needle.get_node("North") as Node3D
+	var legend := hud.get_node("%Legend") as Control
 	var start := player.position
-	var start_yaw := camera.rotation.y
+	var start_yaw := pivot.rotation.y
 	await _wait_for_navigation()
 	var map_transform := minimap.get_global_transform()
 	var texture_rect := minimap._texture_rect()
-	var directions := [Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT]
-	var north_on_dial := [Vector2.UP, Vector2.LEFT, Vector2.DOWN, Vector2.RIGHT]
+	var legend_transform := legend.get_global_transform()
+	var directions := [Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT,
+		Vector2(1, -1).normalized()]
+	var north_on_dial := [Vector2.UP, Vector2.LEFT, Vector2.DOWN, Vector2.RIGHT,
+		Vector2(-1, -1).normalized()]
+	_send_map_key(false, KEY_G)
 	for index in directions.size():
-		camera.rotation.y = -index * PI / 2.0
+		pivot.rotation.y = Vector2(directions[index]).angle_to(Vector2.UP)
 		await _wait_for_navigation()
-		var needle := camera.get_node("Camera3D/HandInstruments/Compass/Needle") as Node3D
-		var north_tip := needle.basis.y
-		_expect(Vector2(north_tip.x, -north_tip.y).is_equal_approx(north_on_dial[index]),
+		var projected_needle := camera.unproject_position(north_tip.global_position) \
+			- camera.unproject_position(needle.global_position)
+		_expect(projected_needle.normalized().distance_to(north_on_dial[index]) < 0.001,
 			"Красная стрелка ручного компаса показывает север при взгляде %s" % directions[index])
 		_expect(compass._heading.is_equal_approx(directions[index]),
 			"Камера передаёт компасу направление %s" % directions[index])
 		_expect(CompassWidget.north_in_view(compass._heading).is_equal_approx(north_on_dial[index]),
 			"Стрелка указывает север при направлении взгляда %s" % directions[index])
-		_expect(minimap.get_global_transform().is_equal_approx(map_transform)
-			and minimap._texture_rect().is_equal_approx(texture_rect),
-			"Поворот камеры не меняет положение и ориентацию миникарты")
+		var transform := minimap._sheet_transform(texture_rect)
+		_expect(transform.basis_xform(Vector2.UP).normalized().is_equal_approx(north_on_dial[index])
+			and (transform * texture_rect.get_center()).is_equal_approx(texture_rect.get_center())
+			and legend.get_global_transform().is_equal_approx(legend_transform),
+			"Экранная карта поворачивается вокруг центра, легенда неподвижна")
+		var hand_rect := instruments.cartography._texture_rect()
+		var hand_transform := instruments.cartography._sheet_transform(hand_rect)
+		var hand_north := hand_transform.basis_xform(Vector2.UP)
+		var projected_map := camera.unproject_position(surface.to_global(Vector3(hand_north.x, -hand_north.y, 0) * 0.1)) \
+			- camera.unproject_position(surface.global_position)
+		_expect(projected_map.normalized().distance_to(projected_needle.normalized()) < 0.001,
+			"На экране север ручной карты совпадает со стрелкой при взгляде %s" % directions[index])
+	_send_map_key(false, KEY_G)
+	var rotated_sheet := minimap._sheet_transform(texture_rect)
+	_expect((rotated_sheet * texture_rect).size.is_equal_approx(texture_rect.size),
+		"При диагональном повороте карта целиком помещается в исходном масштабе")
 
 	var positions := [Vector2(30, 408), Vector2(-500, -500), Vector2(500, -500),
 		Vector2(-500, 500), Vector2(500, 500), Vector2(25, 280), Vector2.ZERO]
@@ -649,12 +685,13 @@ func _test_navigation(hud: HUDController, player: OrienteeringPlayer) -> void:
 		player.position = Vector3(point.x, 100, point.y)
 		await _wait_for_navigation()
 		_expect(minimap.get_global_transform().is_equal_approx(map_transform)
-			and minimap._texture_rect().is_equal_approx(texture_rect),
+			and minimap._sheet_transform(texture_rect).is_equal_approx(rotated_sheet),
 			"Положение игрока %s не меняет положение и масштаб миникарты" % point)
 		_expect(minimap.map_to_local(point).is_equal_approx(
 			expected_uv[index] * minimap.size), "Проекция карты совпадает с точкой PNG для %s" % point)
 	player.position = start
-	camera.rotation.y = start_yaw
+	pivot.rotation.y = start_yaw
+	await _wait_for_navigation()
 
 	var test_map := MinimapWidget.new()
 	add_child(test_map)
@@ -668,7 +705,7 @@ func _test_navigation(hud: HUDController, player: OrienteeringPlayer) -> void:
 		"После изменения размера маркер учитывает боковое поле")
 	test_map.set_course(Vector2(-40, 160), [MapConfig.CheckpointSite.new(Vector2(45, 170), 31, "ориентир")],
 		Vector2(90, 200))
-	_expect(test_map._terrain.texture == texture
+	_expect(test_map._texture == texture
 		and test_map.map_to_local(Vector2(120, 220)).is_equal_approx(Vector2(220, 100)),
 		"Новая дистанция сохраняет подложку и её проекцию")
 	test_map.queue_free()
@@ -720,7 +757,7 @@ func _test_hud_layout(hud: HUDController) -> void:
 	await _wait_for_navigation()
 
 
-func _test_map_zoom(hud: HUDController) -> void:
+func _test_map_zoom(hud: HUDController, player: OrienteeringPlayer) -> void:
 	var map_viewport := hud.get_node("%MapViewport") as Control
 	var minimap := hud.get_node("%Minimap") as MinimapWidget
 	var full_size := minimap.size
@@ -740,6 +777,33 @@ func _test_map_zoom(hud: HUDController) -> void:
 		arrow.echo = true
 	_expect(is_equal_approx(minimap.position.x + full_size.x * zoom, full_size.x),
 		"Стрелка сдвигает увеличенную карту до её края")
+	var pivot := player.get_node("CameraController") as Node3D
+	var yaw := pivot.rotation.y
+	var panned_position := minimap.position
+	var legend := hud.get_node("%Legend") as Control
+	var legend_transform := legend.get_global_transform()
+	pivot.rotation.y = -PI / 4.0
+	await _wait_for_navigation()
+	var center := full_size * 0.5
+	var sheet := minimap._sheet_transform(minimap._texture_rect())
+	var point := minimap.map_to_local(minimap._checkpoints[0].position)
+	var map_transform := minimap.get_transform()
+	_expect(minimap.position.is_equal_approx(panned_position)
+		and (map_transform * (sheet * center)).is_equal_approx(panned_position + center * zoom)
+		and (map_transform * (sheet * point)).is_equal_approx(panned_position + (sheet * point) * zoom)
+		and legend.get_global_transform().is_equal_approx(legend_transform),
+		"Поворот увеличенной карты сохраняет сдвиг, масштаб, проекцию КП и легенду")
+	_send_map_key()
+	pivot.rotation.y = PI / 2.0
+	await _wait_for_navigation()
+	_send_map_key()
+	sheet = minimap._sheet_transform(minimap._texture_rect())
+	_expect(hud.get_node("%MapPanel").visible and minimap.position.is_equal_approx(panned_position)
+		and is_equal_approx(minimap.scale.x, zoom)
+		and sheet.basis_xform(Vector2.UP).normalized().is_equal_approx(Vector2.RIGHT),
+		"Повторное открытие сразу показывает новый поворот и сохраняет масштаб и сдвиг")
+	pivot.rotation.y = yaw
+	await _wait_for_navigation()
 	for step in 10:
 		_send_map_wheel(MOUSE_BUTTON_WHEEL_DOWN)
 	_expect(minimap.scale.is_equal_approx(Vector2.ONE) and minimap.position.is_zero_approx(),

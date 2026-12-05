@@ -119,7 +119,7 @@ func _update_map_view() -> void:
 
 func reset_attempt() -> void:
 	show_elapsed_time(0)
-	_compass.set_heading(Vector2.UP)
+	update_navigation(Vector2.ZERO, Vector2.UP)
 	_map_panel.hide()
 	_map_zoom_level = MIN_MAP_ZOOM_LEVEL
 	_map_offset = Vector2.ZERO
@@ -164,6 +164,7 @@ func show_course(start: Vector2, checkpoints: Array[MapConfig.CheckpointSite], f
 
 func update_navigation(_map_position: Vector2, view_heading: Vector2) -> void:
 	_compass.set_heading(view_heading)
+	_minimap.set_north(CompassWidget.north_in_view(view_heading))
 
 
 func show_elapsed_time(elapsed_seconds: int) -> void:
