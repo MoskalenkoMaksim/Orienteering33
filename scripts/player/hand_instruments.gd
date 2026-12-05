@@ -17,7 +17,7 @@ func _ready() -> void:
 	print_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	print_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	print_material.albedo_texture = _viewport.get_texture()
-	$Map/Surface.material_override = print_material
+	_sheet.material_override = print_material
 	$Compass/Needle/North.material_override = _needle_material(Color("#ec523a"))
 	$Compass/Needle/South.material_override = _needle_material(Color("#ece6cf"))
 	_sheet.position = LOWERED

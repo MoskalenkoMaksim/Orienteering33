@@ -632,7 +632,7 @@ func _test_navigation(hud: HUDController, player: OrienteeringPlayer) -> void:
 	var pivot := player.get_node("CameraController") as Node3D
 	var camera := pivot.get_node("Camera3D") as Camera3D
 	var instruments := camera.get_node("HandInstruments") as HandInstruments
-	var surface := instruments.get_node("Map/Surface") as Node3D
+	var surface := instruments.get_node("Map") as Node3D
 	var needle := instruments.get_node("Compass/Needle") as Node3D
 	var north_tip := needle.get_node("North") as Node3D
 	var legend := hud.get_node("%Legend") as Control
