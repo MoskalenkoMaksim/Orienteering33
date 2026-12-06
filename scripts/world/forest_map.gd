@@ -12,6 +12,9 @@ const VERGE_COLOR := Color("#73674c")
 const TRAIL_COLOR := Color("#927456")
 const WET_BANK_COLOR := Color("#807056")
 const CUT_EARTH_COLOR := Color("#69513c")
+const STREAM_BED_COLOR := Color("#534b37")
+const MIN_STREAM_GRADE := 0.02
+const STREAM_BANK_TOE := 0.36
 const WATER_SHADER := preload("res://assets/shaders/forest_water.gdshader")
 const NEIGHBORS := [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
 
@@ -44,6 +47,10 @@ func _build_terrain(config: MapConfig) -> void:
 	_water_depths.resize(_heights.size())
 	var colors := PackedColorArray()
 	colors.resize(_heights.size())
+	var stream_beds: Dictionary[MapConfig.Landform, PackedFloat32Array] = {}
+	for landform in config.landforms:
+		if landform.kind == MapConfig.Landform.Kind.STREAM:
+			stream_beds[landform] = _stream_bed_profile(landform, config.hills)
 	for z in range(_cells.y + 1):
 		for x in range(_cells.x + 1):
 			var point := _bounds.position + Vector2(x, z) * _step
@@ -51,15 +58,39 @@ func _build_terrain(config: MapConfig) -> void:
 			var elevation := _hill_height(point, config.hills)
 			var color := _ground_color(point, config.trails)
 			var water_level := -INF
+			var depth_floor := -1.0
 			for landform in config.landforms:
 				if not landform.bounds.has_point(point):
 					continue
-				var closest := landform.closest_point(point)
+				var closest := landform.path[0]
+				var segment := 0
+				var along := 0.0
+				if landform.path.size() > 1:
+					segment = landform.closest_segment(point)
+					var from := landform.path[segment]
+					var direction := landform.path[segment + 1] - from
+					along = clampf((point - from).dot(direction) / direction.length_squared(), 0.0, 1.0)
+					closest = from + direction * along
 				var distance := point.distance_to(closest) / landform.radius
 				if distance >= 1.0:
 					continue
 				var blend := 1.0 - smoothstep(0.10, 1.0, distance)
-				if landform.water_depth > 0.0:
+				if landform.kind == MapConfig.Landform.Kind.STREAM:
+					var bed_profile := stream_beds[landform]
+					var bed := lerpf(bed_profile[segment], bed_profile[segment + 1], along)
+					var level := bed + landform.water_depth
+					var bank_grade := (landform.water_depth + 0.25) / (STREAM_BANK_TOE - 0.10)
+					var channel := bed + maxf(0.0, distance - 0.10) * bank_grade
+					elevation = lerpf(channel, elevation, smoothstep(STREAM_BANK_TOE, 1.0, distance))
+					# Склон снаружи берега может опуститься ниже воды в русле.
+					if distance >= STREAM_BANK_TOE:
+						level = minf(level, elevation - (channel - level))
+					water_level = maxf(water_level, level)
+					# Сохраняем полную разницу высот для точного пересечения воды с берегом.
+					depth_floor = -INF
+					var soil := STREAM_BED_COLOR.lerp(WET_BANK_COLOR, smoothstep(0.18, 0.54, distance))
+					color = color.lerp(soil, 1.0 - smoothstep(0.35, 0.82, distance))
+				elif landform.water_depth > 0.0:
 					var bed := _hill_height(closest, config.hills) - landform.depth
 					elevation = lerpf(elevation, bed, blend)
 					water_level = maxf(water_level, bed + landform.water_depth)
@@ -68,7 +99,7 @@ func _build_terrain(config: MapConfig) -> void:
 					elevation -= landform.depth * blend
 					color = color.lerp(CUT_EARTH_COLOR, blend * 0.88)
 			_heights[index] = elevation
-			_water_depths[index] = maxf(water_level - elevation, -1.0)
+			_water_depths[index] = maxf(water_level - elevation, depth_floor)
 			colors[index] = color
 
 	var surface := SurfaceTool.new()
@@ -114,6 +145,21 @@ func _build_terrain(config: MapConfig) -> void:
 	if has_water:
 		var water_mesh := _add_mesh(self, "Water", water.commit(), Vector3.ZERO)
 		water_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+func _stream_bed_profile(stream: MapConfig.Landform, hills: Array[Vector4]) -> PackedFloat32Array:
+	var elevations := PackedFloat32Array()
+	var previous := INF
+	# Точки ручья идут от истока вниз по течению.
+	for index in stream.path.size():
+		var point := stream.path[index]
+		var bed := _hill_height(point, hills) - stream.depth
+		if index > 0:
+			var segment_length := stream.path[index - 1].distance_to(point)
+			bed = minf(bed, previous - segment_length * MIN_STREAM_GRADE)
+		elevations.append(bed)
+		previous = bed
+	return elevations
 
 
 func _add_water_face(surface: SurfaceTool, corners: Array[Vector3], depths: Vector3) -> void:

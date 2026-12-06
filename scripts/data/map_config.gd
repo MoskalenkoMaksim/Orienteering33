@@ -42,14 +42,14 @@ class Landform:
 			bounds = bounds.expand(point)
 		bounds = bounds.grow(radius)
 
-	func closest_point(point: Vector2) -> Vector2:
-		var closest := path[0]
-		var distance := point.distance_squared_to(closest)
+	func closest_segment(point: Vector2) -> int:
+		var closest := 0
+		var distance := INF
 		for index in range(1, path.size()):
 			var candidate := Geometry2D.get_closest_point_to_segment(point, path[index - 1], path[index])
 			var candidate_distance := point.distance_squared_to(candidate)
 			if candidate_distance < distance:
-				closest = candidate
+				closest = index - 1
 				distance = candidate_distance
 		return closest
 

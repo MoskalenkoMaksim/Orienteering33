@@ -415,7 +415,30 @@ func _test_landforms(config: MapConfig, forest: ForestMap) -> void:
 				if (color.b > color.r + 0.2 if wet else color.r > color.g + 0.17 and color.r < 0.65):
 					symbol_found = true
 		_expect(symbol_found, "Ориентир в точке %s обозначен на PNG" % point)
+		if feature.kind == MapConfig.Landform.Kind.STREAM:
+			_test_stream_profile(forest, feature)
 	_expect(counts == Vector4i(1, 1, 3, 2), "Загружены один ручей, одно озеро, три ямки и две канавы")
+
+
+func _test_stream_profile(forest: ForestMap, stream: MapConfig.Landform) -> void:
+	var previous_level := INF
+	for index in range(1, stream.path.size()):
+		var from := stream.path[index - 1]
+		var to := stream.path[index]
+		var middle := from.lerp(to, 0.5)
+		var center := forest.ground_position(middle)
+		var depth := forest.water_depth_at(center)
+		var level := center.y + depth
+		var offset := (to - from).normalized().orthogonal() * stream.radius * 0.55
+		var left_bank := forest.ground_position(middle - offset)
+		var right_bank := forest.ground_position(middle + offset)
+		_expect(depth > 0.2 and level < previous_level,
+			"Вода в русле понижается по течению возле %s" % middle)
+		_expect(minf(left_bank.y, right_bank.y) > level
+			and is_zero_approx(forest.water_depth_at(left_bank))
+			and is_zero_approx(forest.water_depth_at(right_bank)),
+			"У ручья два сухих берега выше воды возле %s" % middle)
+		previous_level = level
 
 
 func _test_menu(main: Node) -> void:
