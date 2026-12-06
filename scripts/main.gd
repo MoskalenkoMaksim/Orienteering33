@@ -94,5 +94,4 @@ func _on_checkpoint_captured(checkpoint_id: int, _captured_count: int) -> void:
 
 
 func _on_finish_entered() -> void:
-	if GameManager.state == GameManager.GameState.PLAYING and not GameManager.finish_game():
-		_hud.show_finish_locked_hint(_score.expected_checkpoint_id)
+	GameManager.finish_game()

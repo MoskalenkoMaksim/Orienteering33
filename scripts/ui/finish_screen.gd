@@ -1,6 +1,7 @@
 class_name FinishScreen
 extends CenterContainer
 
+@onready var _disqualification: Label = %Disqualification
 @onready var _elapsed_time: Label = %ElapsedTime
 @onready var _checkpoint_count: Label = %CheckpointCount
 @onready var _checkpoint_statuses: Label = %CheckpointStatuses
@@ -9,6 +10,7 @@ extends CenterContainer
 
 
 func show_results(results: ScoreResults) -> void:
+	_disqualification.visible = results.disqualified
 	_elapsed_time.text = "Итоговое время: %s" % TimerService.format_time(results.elapsed_seconds)
 	_checkpoint_count.text = "Взято КП: %d / %d" % [
 		results.captured_count, results.checkpoint_statuses.size()

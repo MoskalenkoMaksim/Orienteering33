@@ -27,6 +27,13 @@ layout_mode = 2
 text = "Финиш"
 horizontal_alignment = 1
 
+[node name="Disqualification" type="Label" parent="Panel/Content"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.63, 0.59, 1)
+text = "Снят (неправильная отметка)"
+horizontal_alignment = 1
+
 [node name="ElapsedTime" type="Label" parent="Panel/Content"]
 unique_name_in_owner = true
 theme_override_font_sizes/font_size = 25

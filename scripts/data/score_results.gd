@@ -4,5 +4,6 @@ extends RefCounted
 
 var elapsed_seconds: float
 var captured_count: int
+var disqualified: bool
 ## Индекс 0 соответствует КП 1.
 var checkpoint_statuses: Array[bool] = []

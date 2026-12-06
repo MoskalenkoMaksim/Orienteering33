@@ -100,10 +100,13 @@ func _test_reset() -> void:
 		_expect(_score.try_capture(id) == RESULT.CAPTURED, "После сброса КП %d снова доступен" % id)
 	_expect(_completion_count == 2, "Новая попытка снова отправляет сигнал завершения")
 	_score.configure_route(1)
-	_expect(not _score.can_finish(), "Финиш закрыт до взятия единственного КП")
+	var incomplete := _score.build_results(1.0)
+	_expect(incomplete.disqualified and incomplete.checkpoint_statuses == [false],
+		"Пропуск единственного КП приводит к снятию")
 	_score.try_capture(1)
-	_expect(_score.can_finish() and _score.build_results(1.0).checkpoint_statuses == [true],
-		"Финиш использует фактическое число КП")
+	var complete := _score.build_results(1.0)
+	_expect(not complete.disqualified and complete.checkpoint_statuses == [true],
+		"Результат использует фактическое число КП")
 
 
 func _test_checkpoint_settings() -> void:
@@ -302,14 +305,6 @@ func _test_map_triggers() -> void:
 	var closed_scale := minimap.scale
 	_send_map_wheel(MOUSE_BUTTON_WHEEL_UP)
 	_expect(minimap.scale.is_equal_approx(closed_scale), "Колесо не меняет масштаб закрытой карты")
-	player.position = finish.position
-	await _wait_for_physics()
-	_expect(GameManager.state == GameManager.GameState.PLAYING and GameManager.results == null
-		and GameManager.get_elapsed_seconds() > before_finish and score.captured_count == 0,
-		"Ранний вход в зону финиша сохраняет PLAYING, счёт и ход таймера")
-	_expect(hint.visible and hint.text.begins_with("Финиш закрыт"), "Зона финиша сообщает об отказе")
-	_expect(not GameManager.finish_game(), "Прямой запрос преждевременного финиша отклонён")
-
 	var second := checkpoints.get_child(1) as Checkpoint
 	player.position = second.position
 	await _wait_for_physics()
@@ -351,12 +346,6 @@ func _test_map_triggers() -> void:
 		if index < ROUTE_SIZE - 1:
 			_expect(GameManager.state == GameManager.GameState.PLAYING, "До КП 8 игра продолжается")
 			_expect(next.text.ends_with(str(index + 2)), "HUD показывает следующий номер КП")
-		if index == ROUTE_SIZE - 2:
-			player.position = finish.position
-			await _wait_for_physics()
-			_expect(GameManager.state == GameManager.GameState.PLAYING and GameManager.results == null
-				and score.captured_count == ROUTE_SIZE - 1 and hint.text.ends_with("8"),
-				"Финиш закрыт и после семи КП")
 
 	var time_at_last_checkpoint := GameManager.get_elapsed_seconds()
 	await _wait_for_physics()
@@ -378,7 +367,7 @@ func _test_map_triggers() -> void:
 	if results == null:
 		return
 	var stopped_time := results.elapsed_seconds
-	_expect(stopped_time > before_finish_entry and results.captured_count == ROUTE_SIZE
+	_expect(stopped_time > before_finish_entry and not results.disqualified and results.captured_count == ROUTE_SIZE
 		and results.checkpoint_statuses == [true, true, true, true, true, true, true, true],
 		"Результат содержит итоговое время и статусы восьми КП")
 	var finish_time := finish_screen.get_node("%ElapsedTime") as Label
@@ -386,7 +375,7 @@ func _test_map_triggers() -> void:
 	var finish_statuses := finish_screen.get_node("%CheckpointStatuses") as Label
 	_expect(finish_screen.visible and not hud.visible and not map_panel.is_visible_in_tree() and not menu.visible
 		and finish_time.text == "Итоговое время: " + TimerService.format_time(stopped_time)
-		and finish_count.text == "Взято КП: 8 / 8"
+		and finish_count.text == "Взято КП: 8 / 8" and not finish_screen.get_node("%Disqualification").visible
 		and finish_statuses.text.ends_with("КП 8 — взят"), "Финиш показывает время, число и статусы КП")
 	_expect_panel_fits(finish_screen)
 	player.position = finish.position
@@ -517,7 +506,8 @@ func _test_restarts(main: Node, spawn: Vector3, state_connections_in_menu: int) 
 	var captures: Array[int] = []
 	score.checkpoint_captured.connect(func(id: int, _count: int) -> void: captures.append(id))
 
-	for attempt in 3:
+	var disqualification := finish.get_node("%Disqualification") as Label
+	for target_count in [0, ROUTE_SIZE - 1, ROUTE_SIZE]:
 		var old_world_id := world.get_child(0).get_instance_id()
 		var old_route := world.map_config.checkpoints
 		captures.clear()
@@ -526,7 +516,7 @@ func _test_restarts(main: Node, spawn: Vector3, state_connections_in_menu: int) 
 			and not GameManager.restart_game() and GameManager.get_elapsed_seconds() == 0.0
 			and GameManager.results == null and score.captured_count == 0 and not finish.visible
 			and minimap._checkpoints.is_empty() and hud.get_node("%CourseLegend").text.is_empty(),
-			"Повтор %d сбрасывает время, результат и счёт до загрузки" % (attempt + 1))
+			"Повтор сбрасывает время, результат и счёт до загрузки")
 		await GameManager.state_changed
 		await _wait_for_physics()
 		var forest := world.get_node_or_null("Forest") as ForestMap
@@ -581,14 +571,29 @@ func _test_restarts(main: Node, spawn: Vector3, state_connections_in_menu: int) 
 			_expect(checkpoint.get_node("Number").text == "КП %d" % checkpoint.checkpoint_id
 				and checkpoint.player_entered.get_connections().size() == 1,
 				"КП имеет исходную метку и одно подключение")
-			player.position = checkpoint.position
-			await _wait_for_physics()
+			if checkpoint.checkpoint_id <= target_count:
+				player.position = checkpoint.position
+				await _wait_for_physics()
 		_expect(GameManager.state == GameManager.GameState.PLAYING and not finish.visible,
-			"В новой попытке после всех КП нужно войти в финишную зону")
+			"Взятие КП оставляет попытку активной")
 		player.position = forest.get_node("Finish").position
 		await _wait_for_physics()
-		_expect(captures == range(1, ROUTE_SIZE + 1) and finish.visible
-			and GameManager.state == GameManager.GameState.FINISHED, "Каждый КП засчитан один раз")
+		var results := GameManager.results
+		_expect(captures == range(1, target_count + 1) and finish.visible and results != null
+			and GameManager.state == GameManager.GameState.FINISHED, "Финиш доступен с %d КП" % target_count)
+		if results == null:
+			return
+		var is_disqualified: bool = target_count < ROUTE_SIZE
+		_expect(results.captured_count == target_count and results.disqualified == is_disqualified
+			and disqualification.visible == is_disqualified, "Итог попытки с %d КП верен" % target_count)
+		if is_disqualified:
+			_expect(disqualification.text == "Снят (неправильная отметка)"
+				and finish.get_node("%CheckpointStatuses").text.ends_with("КП 8 — не взят"),
+				"Экран сообщает о снятии и показывает пропущенный КП")
+			_expect_panel_fits(finish)
+		await _wait_for_physics()
+		_expect(GameManager.get_elapsed_seconds() == results.elapsed_seconds,
+			"Финиш с %d КП останавливает таймер" % target_count)
 
 	menu.pressed.emit()
 	await _wait_for_physics()

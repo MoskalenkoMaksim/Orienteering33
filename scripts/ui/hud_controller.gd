@@ -189,10 +189,6 @@ func show_checkpoint_order_hint(_checkpoint_id: int, expected: int) -> void:
 	_show_checkpoint_hint("Не по порядку. Следующий КП: %d" % expected)
 
 
-func show_finish_locked_hint(expected: int) -> void:
-	_show_checkpoint_hint("Финиш закрыт. Следующий КП: %d" % expected)
-
-
 func show_boundary_hint(touching: bool) -> void:
 	_boundary_hint.visible = visible and touching
 

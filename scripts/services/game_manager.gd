@@ -101,7 +101,7 @@ func complete_loading(success: bool) -> bool:
 
 
 func finish_game() -> bool:
-	if _state != GameState.PLAYING or not _score.can_finish():
+	if _state != GameState.PLAYING:
 		return false
 	_timer.stop()
 	_results = _score.build_results(_timer.get_elapsed_seconds())
