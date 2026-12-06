@@ -2,6 +2,9 @@ extends RefCounted
 
 # Радиус зоны взятия КП — 1,8 м. Оставляем запас до препятствий.
 const CHECKPOINT_CLEARANCE := 2.0
+const FIXED_CHECKPOINT_NUMBER := 8
+const FIXED_CHECKPOINT_CODE := 100
+const FIXED_CHECKPOINT_FINISH_DISTANCE := 100.0
 
 
 static func generate(world: ForestMap, config: MapConfig, rng: RandomNumberGenerator,
@@ -13,11 +16,28 @@ static func generate(world: ForestMap, config: MapConfig, rng: RandomNumberGener
 	var reachable := world.reachable_checkpoint_sites(config.start, config.checkpoint_sites,
 		tan(slope), player_clearance, CHECKPOINT_CLEARANCE)
 	var candidates: Array[MapConfig.CheckpointSite] = []
+	var fixed_site: MapConfig.CheckpointSite
 	var marker_distance_squared := settings.start_finish_clearance ** 2
 	for site in reachable:
-		if site.position.distance_squared_to(config.start) >= marker_distance_squared \
-				and site.position.distance_squared_to(config.finish) >= marker_distance_squared:
+		if site.position.distance_squared_to(config.start) < marker_distance_squared:
+			continue
+		var finish_distance_squared := site.position.distance_squared_to(config.finish)
+		if finish_distance_squared < marker_distance_squared:
+			continue
+		if site.code == FIXED_CHECKPOINT_CODE:
+			if is_equal_approx(finish_distance_squared, FIXED_CHECKPOINT_FINISH_DISTANCE ** 2):
+				fixed_site = site
+		else:
 			candidates.append(site)
+
+	var remaining := settings.count
+	var min_distance_squared := settings.min_distance ** 2
+	if settings.count >= FIXED_CHECKPOINT_NUMBER:
+		if fixed_site == null:
+			return []
+		candidates = candidates.filter(func(site: MapConfig.CheckpointSite) -> bool:
+			return site.position.distance_squared_to(fixed_site.position) >= min_distance_squared)
+		remaining -= 1
 
 	for index in range(candidates.size() - 1, 0, -1):
 		var other := rng.randi_range(0, index)
@@ -26,7 +46,9 @@ static func generate(world: ForestMap, config: MapConfig, rng: RandomNumberGener
 		candidates[other] = site
 
 	var route: Array[MapConfig.CheckpointSite] = []
-	_select_route(candidates, settings.count, settings.min_distance ** 2, route)
+	if _select_route(candidates, remaining, min_distance_squared, route) \
+			and settings.count >= FIXED_CHECKPOINT_NUMBER:
+		route.insert(FIXED_CHECKPOINT_NUMBER - 1, fixed_site)
 	return route
 
 

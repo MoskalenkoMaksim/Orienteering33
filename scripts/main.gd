@@ -30,7 +30,6 @@ func _ready() -> void:
 	_score.progress_changed.connect(_hud.show_checkpoint_progress)
 	_score.wrong_order.connect(_hud.show_checkpoint_order_hint)
 	_score.wrong_order.connect(AudioManager.play_wrong_order.unbind(2))
-	_score.all_checkpoints_captured.connect(GameManager.finish_game)
 	_timer.elapsed_second_changed.connect(_hud.show_elapsed_time)
 	_menu.focus_start.call_deferred()
 

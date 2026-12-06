@@ -173,7 +173,10 @@ func show_elapsed_time(elapsed_seconds: int) -> void:
 
 func show_checkpoint_progress(captured: int, total: int, expected: int) -> void:
 	_progress.text = "КП: %d / %d" % [captured, total]
-	_next_checkpoint.text = "Следующий КП: %s" % (str(expected) if expected > 0 else "—")
+	if total > 0 and captured == total:
+		_next_checkpoint.text = "К финишу"
+	else:
+		_next_checkpoint.text = "Следующий КП: %s" % (str(expected) if expected > 0 else "—")
 	_minimap.set_next_checkpoint(expected)
 	_clear_checkpoint_hint()
 

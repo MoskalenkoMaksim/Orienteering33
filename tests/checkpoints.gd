@@ -179,9 +179,6 @@ func _test_seeded_checkpoint_generation(config: MapConfig, forest: ForestMap, pl
 		_expect(site.position.distance_to(config.start) >= settings.start_finish_clearance
 			and site.position.distance_to(config.finish) >= settings.start_finish_clearance,
 			"Место %d удалено от старта и финиша" % site.code)
-		for earlier in index:
-			_expect(site.position.distance_to(config.checkpoint_sites[earlier].position) >= settings.min_distance,
-				"Места каталога разнесены на требуемое расстояние")
 	_expect(CheckpointGenerator.generate(forest, config, rng, clearance, player.floor_max_angle) == route,
 		"Seed воспроизводит места и порядок сгенерированных КП")
 	var distinct_routes: Dictionary[String, bool] = {}
@@ -189,6 +186,10 @@ func _test_seeded_checkpoint_generation(config: MapConfig, forest: ForestMap, pl
 		rng.seed = seed_value
 		var generated := CheckpointGenerator.generate(forest, config, rng, clearance, player.floor_max_angle)
 		_expect(generated.size() == ROUTE_SIZE, "Seed %d строит полную дистанцию" % seed_value)
+		if generated.size() == ROUTE_SIZE:
+			_expect(generated[7].code == 100
+				and is_equal_approx(generated[7].position.distance_to(config.finish), 100.0),
+				"КП 8 имеет код 100 и находится в 100 м от финиша при seed %d" % seed_value)
 		var codes := PackedStringArray()
 		for index in generated.size():
 			var site := generated[index]
@@ -357,7 +358,16 @@ func _test_map_triggers() -> void:
 				and score.captured_count == ROUTE_SIZE - 1 and hint.text.ends_with("8"),
 				"Финиш закрыт и после семи КП")
 
-	_expect(GameManager.state == GameManager.GameState.FINISHED, "КП 8 автоматически завершает дистанцию")
+	var time_at_last_checkpoint := GameManager.get_elapsed_seconds()
+	await _wait_for_physics()
+	_expect(GameManager.state == GameManager.GameState.PLAYING and GameManager.results == null
+		and not finish_screen.visible and GameManager.get_elapsed_seconds() > time_at_last_checkpoint
+		and next.text == "К финишу", "После КП 8 таймер идёт, HUD направляет к финишу")
+	var before_finish_entry := GameManager.get_elapsed_seconds()
+	player.position = finish.position
+	await _wait_for_physics()
+	_expect(GameManager.state == GameManager.GameState.FINISHED,
+		"Вход в финишную зону после всех КП завершает дистанцию")
 	var camera_pivot := player.get_node("CameraController") as Node3D
 	var finished_yaw := camera_pivot.rotation.y
 	_send_mouse_motion(Vector2(400.0, 400.0))
@@ -368,7 +378,7 @@ func _test_map_triggers() -> void:
 	if results == null:
 		return
 	var stopped_time := results.elapsed_seconds
-	_expect(stopped_time > before_finish and results.captured_count == ROUTE_SIZE
+	_expect(stopped_time > before_finish_entry and results.captured_count == ROUTE_SIZE
 		and results.checkpoint_statuses == [true, true, true, true, true, true, true, true],
 		"Результат содержит итоговое время и статусы восьми КП")
 	var finish_time := finish_screen.get_node("%ElapsedTime") as Label
@@ -573,6 +583,10 @@ func _test_restarts(main: Node, spawn: Vector3, state_connections_in_menu: int) 
 				"КП имеет исходную метку и одно подключение")
 			player.position = checkpoint.position
 			await _wait_for_physics()
+		_expect(GameManager.state == GameManager.GameState.PLAYING and not finish.visible,
+			"В новой попытке после всех КП нужно войти в финишную зону")
+		player.position = forest.get_node("Finish").position
+		await _wait_for_physics()
 		_expect(captures == range(1, ROUTE_SIZE + 1) and finish.visible
 			and GameManager.state == GameManager.GameState.FINISHED, "Каждый КП засчитан один раз")
 

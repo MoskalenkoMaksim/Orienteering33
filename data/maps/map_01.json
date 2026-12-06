@@ -25,7 +25,8 @@
     {"position":[-306,305], "code":42, "description":"валун, с запада"},
     {"position":[-24,306], "code":43, "description":"валун, с севера"},
     {"position":[62,-246], "code":44, "description":"валун, с севера"},
-    {"position":[-209,-104], "code":45, "description":"валун, с запада"}
+    {"position":[-209,-104], "code":45, "description":"валун, с запада"},
+    {"position":[145.866564,282.185955], "code":100, "description":"изгиб тропы перед финишем"}
   ],
   "hills": [
     [30,422,248,39],
