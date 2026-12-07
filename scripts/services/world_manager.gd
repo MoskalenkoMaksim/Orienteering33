@@ -5,7 +5,9 @@ extends Node3D
 signal boundary_contact_changed(touching: bool)
 signal checkpoint_entered(checkpoint_id: int)
 signal finish_entered
-signal minimap_loaded(bounds: Rect2, texture: Texture2D, checkpoints: Array[Vector2])
+signal instruments_ready(instruments: HandInstruments)
+signal minimap_loaded(bounds: Rect2, texture: Texture2D)
+signal course_generated(start: Vector2, checkpoints: Array[MapConfig.CheckpointSite], finish: Vector2)
 signal navigation_updated(map_position: Vector2, view_heading: Vector2)
 
 const MAP_DIRECTORY := "res://data/maps/"
@@ -14,6 +16,7 @@ const MINIMAP_DIRECTORY := "res://assets/maps/"
 const PLAYER_SCENE := preload("res://scenes/player/Player.tscn")
 const FOREST_SCENE := preload("res://scenes/world/forest.tscn")
 const CHECKPOINT_SCENE := preload("res://scenes/world/Checkpoint.tscn")
+const CheckpointGenerator := preload("res://scripts/world/checkpoint_generator.gd")
 
 var map_config: MapConfig
 var last_error := ""
@@ -53,10 +56,27 @@ func load_map(map_id: StringName) -> Error:
 
 	var world := FOREST_SCENE.instantiate() as ForestMap
 	world.build(config)
+	var player := PLAYER_SCENE.instantiate() as OrienteeringPlayer
+	var capsule: CapsuleShape3D = player.get_node("CollisionShape3D").shape
+	var rng := RandomNumberGenerator.new()
+	if config.checkpoint_generation.seed.is_empty():
+		rng.randomize()
+	else:
+		rng.seed = config.checkpoint_generation.seed.to_int()
+	config.checkpoint_seed = rng.seed
+	config.checkpoints = CheckpointGenerator.generate(world, config, rng,
+		capsule.radius + player.safe_margin, player.floor_max_angle)
+	if config.checkpoints.is_empty():
+		player.free()
+		world.free()
+		return _fail(ERR_CANT_CREATE, "Не удалось разместить %d КП с заданными ограничениями. Seed %d." % [
+			config.checkpoint_generation.count, config.checkpoint_seed
+		])
+
 	_add_checkpoints(world, config.checkpoints)
 	_add_finish_trigger(world.get_node("Finish"))
-	var player := PLAYER_SCENE.instantiate() as OrienteeringPlayer
 	player.position = world.get_node("Start").position + Vector3.UP * 0.05
+	player.water_depth_at = world.water_depth_at
 	player.boundary_contact_changed.connect(boundary_contact_changed.emit)
 	player.navigation_updated.connect(_on_player_navigation_updated)
 	world.add_child(player)
@@ -65,7 +85,10 @@ func load_map(map_id: StringName) -> Error:
 	_world = world
 	map_config = config
 	add_child(_world)
-	minimap_loaded.emit(config.bounds, minimap, config.checkpoints)
+	print("Seed дистанции: %d" % config.checkpoint_seed)
+	instruments_ready.emit(player.get_node("CameraController/Camera3D/HandInstruments"))
+	minimap_loaded.emit(config.bounds, minimap)
+	course_generated.emit(config.start, config.checkpoints, config.finish)
 	return OK
 
 
@@ -89,15 +112,16 @@ func show_checkpoint_captured(checkpoint_id: int) -> void:
 	checkpoint.show_captured()
 
 
-func _add_checkpoints(world: ForestMap, positions: Array[Vector2]) -> void:
+func _add_checkpoints(world: ForestMap, route: Array[MapConfig.CheckpointSite]) -> void:
 	var checkpoints := Node3D.new()
 	checkpoints.name = "Checkpoints"
 	world.add_child(checkpoints)
-	for index in positions.size():
+	for index in route.size():
 		var checkpoint := CHECKPOINT_SCENE.instantiate() as Checkpoint
 		checkpoint.checkpoint_id = index + 1
+		checkpoint.site = route[index]
 		checkpoint.name = "Checkpoint%d" % checkpoint.checkpoint_id
-		checkpoint.position = world.ground_position(positions[index])
+		checkpoint.position = world.ground_position(checkpoint.site.position)
 		checkpoint.player_entered.connect(checkpoint_entered.emit)
 		checkpoints.add_child(checkpoint)
 
@@ -146,17 +170,20 @@ func _read_config(data: Dictionary, map_id: StringName) -> MapConfig:
 			return _invalid_field(field)
 		config.set(field, Vector2(point[0], point[1]))
 
-	var checkpoints: Variant = data.get("checkpoints")
-	if not checkpoints is Array or checkpoints.size() != MapConfig.REQUIRED_CHECKPOINT_COUNT:
-		return _invalid_field("checkpoints")
-	for index in checkpoints.size():
-		var entry: Variant = checkpoints[index]
-		if not _is_tuple(entry, 2):
-			return _invalid_field("checkpoints[%d]" % index)
-		var point := Vector2(entry[0], entry[1])
-		if not config.bounds.grow(-2.0).has_point(point) or config.checkpoints.has(point):
-			return _invalid_field("checkpoints[%d]" % index)
-		config.checkpoints.append(point)
+	if not _read_checkpoint_generation(data.get("checkpoint_generation", {}), config.checkpoint_generation):
+		return null
+	var sites: Variant = data.get("checkpoint_sites")
+	if not sites is Array:
+		return _invalid_field("checkpoint_sites")
+	var positions: Dictionary[Vector2, bool] = {}
+	var codes: Dictionary[int, bool] = {}
+	for index in sites.size():
+		var site := _read_checkpoint_site(sites[index], config.bounds)
+		if site == null or positions.has(site.position) or codes.has(site.code):
+			return _invalid_field("checkpoint_sites[%d]" % index)
+		config.checkpoint_sites.append(site)
+		positions[site.position] = true
+		codes[site.code] = true
 
 	for field in ["hills", "trails", "trees", "rocks"]:
 		if not data.get(field) is Array:
@@ -164,7 +191,98 @@ func _read_config(data: Dictionary, map_id: StringName) -> MapConfig:
 		for index in data[field].size():
 			if not _read_layout_item(config, field, data[field][index]):
 				return _invalid_field("%s[%d]" % [field, index])
+
+	var landforms: Variant = data.get("landforms", [])
+	if not landforms is Array:
+		return _invalid_field("landforms")
+	for index in landforms.size():
+		var landform := _read_landform(landforms[index], config.bounds)
+		if landform == null:
+			return _invalid_field("landforms[%d]" % index)
+		config.landforms.append(landform)
 	return config
+
+
+func _read_checkpoint_generation(value: Variant, settings: MapConfig.CheckpointGeneration) -> bool:
+	if not value is Dictionary:
+		_invalid_field("checkpoint_generation")
+		return false
+	var ranges := {
+		"count": Vector2(1, 32),
+		"min_distance": Vector2(4, 1700),
+		"start_finish_clearance": Vector2(4, 1700),
+		"max_slope_degrees": Vector2(1, 45),
+	}
+	for field in ranges:
+		var number: Variant = value.get(field, settings.get(field))
+		var limits: Vector2 = ranges[field]
+		if not (number is int or number is float) or not _in_range(number, limits.x, limits.y):
+			_invalid_field("checkpoint_generation." + field)
+			return false
+		if field == "count":
+			if number != int(number):
+				_invalid_field("checkpoint_generation.count")
+				return false
+			settings.count = int(number)
+		else:
+			settings.set(field, float(number))
+	var fixed_seed: Variant = value.get("seed")
+	if fixed_seed != null:
+		if not fixed_seed is String or not fixed_seed.is_valid_int() or str(fixed_seed.to_int()) != fixed_seed:
+			_invalid_field("checkpoint_generation.seed")
+			return false
+		settings.seed = fixed_seed
+	return true
+
+
+func _read_checkpoint_site(entry: Variant, bounds: Rect2) -> MapConfig.CheckpointSite:
+	if not entry is Dictionary:
+		return null
+	var coordinates: Variant = entry.get("position")
+	var code: Variant = entry.get("code")
+	var description: Variant = entry.get("description")
+	if not _is_tuple(coordinates, 2) or not (code is int or code is float) \
+			or not _in_range(code, 1, 999) or code != int(code) or not description is String:
+		return null
+	var point := Vector2(coordinates[0], coordinates[1])
+	var caption: String = description.strip_edges()
+	if not bounds.has_point(point) or caption.is_empty() or caption.contains("\n") or caption.contains("\r"):
+		return null
+	return MapConfig.CheckpointSite.new(point, int(code), caption)
+
+
+func _read_landform(entry: Variant, bounds: Rect2) -> MapConfig.Landform:
+	if not entry is Dictionary or not entry.get("kind") is String:
+		return null
+	var kind := MapConfig.Landform.Kind.get(entry["kind"].to_upper(), -1) as MapConfig.Landform.Kind
+	if kind == -1:
+		return null
+	var dimensions: Variant = entry.get("dimensions")
+	if not _is_tuple(dimensions, 3):
+		return null
+	# Радиус берегового склона, глубина выемки и максимальная глубина воды.
+	var radius: float = dimensions[0]
+	var depth: float = dimensions[1]
+	var water: float = dimensions[2]
+	if not _in_range(radius, 8.0, 150.0) or not _in_range(depth, 0.5, 6.0):
+		return null
+	var wet := kind == MapConfig.Landform.Kind.LAKE or kind == MapConfig.Landform.Kind.STREAM
+	if (wet and not _in_range(water, 0.25, minf(1.1, depth - 0.25))) or (not wet and water != 0.0):
+		return null
+	var points: Variant = entry.get("path")
+	var linear := kind == MapConfig.Landform.Kind.STREAM or kind == MapConfig.Landform.Kind.DITCH
+	if not points is Array or (linear and points.size() < 2) or (not linear and points.size() != 1):
+		return null
+	var path := PackedVector2Array()
+	var inner_bounds := bounds.grow(-radius)
+	for value in points:
+		if not _is_tuple(value, 2):
+			return null
+		var point := Vector2(value[0], value[1])
+		if not inner_bounds.has_point(point) or (not path.is_empty() and path[-1] == point):
+			return null
+		path.append(point)
+	return MapConfig.Landform.new(kind, path, radius, depth, water)
 
 
 func _read_layout_item(config: MapConfig, field: String, entry: Variant) -> bool:

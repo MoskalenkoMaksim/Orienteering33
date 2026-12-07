@@ -76,23 +76,67 @@ theme_override_colors/font_color = Color(1, 0.86, 0.60, 1)
 text = "Следующий КП: —"
 
 [node name="MapPanel" type="PanelContainer" parent="Layout"]
+unique_name_in_owner = true
+visible = false
 layout_mode = 1
-anchors_preset = 1
-anchor_left = 1.0
-anchor_right = 1.0
-offset_left = -300.0
-offset_top = 16.0
-offset_right = -16.0
-grow_horizontal = 0
 mouse_filter = 2
 theme_type_variation = &"HUDPanel"
 
-[node name="Minimap" type="Control" parent="Layout/MapPanel"]
+[node name="MapContent" type="HBoxContainer" parent="Layout/MapPanel"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(260, 260)
 layout_mode = 2
 mouse_filter = 2
+theme_override_constants/separation = 20
+
+[node name="Sheet" type="VBoxContainer" parent="Layout/MapPanel/MapContent"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+size_flags_horizontal = 3
+
+[node name="MapKey" type="Label" parent="Layout/MapPanel/MapContent/Sheet"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "Сечение рельефа 5 м"
+horizontal_alignment = 1
+
+[node name="MapViewport" type="Control" parent="Layout/MapPanel/MapContent/Sheet"]
+unique_name_in_owner = true
+clip_contents = true
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+
+[node name="Minimap" type="Control" parent="Layout/MapPanel/MapContent/Sheet/MapViewport"]
+unique_name_in_owner = true
+layout_mode = 0
+mouse_filter = 2
 script = ExtResource("3")
+
+[node name="MapControls" type="Label" parent="Layout/MapPanel/MapContent/Sheet"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "Колесо — масштаб   ·   ←↑↓→ — сдвиг"
+horizontal_alignment = 1
+
+[node name="Legend" type="VBoxContainer" parent="Layout/MapPanel/MapContent"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(350, 0)
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 12
+
+[node name="LegendHeader" type="Label" parent="Layout/MapPanel/MapContent/Legend"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
+text = "№  ·  код  ·  ориентир"
+
+[node name="CourseLegend" type="RichTextLabel" parent="Layout/MapPanel/MapContent/Legend"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/line_separation = 8
+theme_override_font_sizes/normal_font_size = 23
 
 [node name="BoundaryHint" type="Label" parent="Layout"]
 unique_name_in_owner = true
@@ -127,17 +171,68 @@ horizontal_alignment = 1
 unique_name_in_owner = true
 visible = false
 layout_mode = 1
-anchor_left = 0.5
 anchor_top = 1.0
-anchor_right = 0.5
+anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -240.0
+offset_left = 16.0
 offset_top = -50.0
-offset_right = 240.0
+offset_right = -16.0
 offset_bottom = -20.0
-text = "WASD — движение   •   Мышь — обзор   •   Shift — бег"
+text = "WASD — движение   •   Мышь — обзор   •   Shift — бег   •   G — карта в руках   •   M — экранная карта   •   Esc — пауза"
 label_settings = SubResource("HintSettings")
 horizontal_alignment = 1
+
+[node name="PauseOverlay" type="ColorRect" parent="Layout"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.028, 0.055, 0.041, 0.72)
+
+[node name="Center" type="CenterContainer" parent="Layout/PauseOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Panel" type="PanelContainer" parent="Layout/PauseOverlay/Center"]
+custom_minimum_size = Vector2(360, 0)
+layout_mode = 2
+
+[node name="Content" type="VBoxContainer" parent="Layout/PauseOverlay/Center/Panel"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Title" type="Label" parent="Layout/PauseOverlay/Center/Panel/Content"]
+layout_mode = 2
+theme_type_variation = &"ScreenTitle"
+text = "Пауза"
+horizontal_alignment = 1
+
+[node name="ResumeButton" type="Button" parent="Layout/PauseOverlay/Center/Panel/Content"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+theme_type_variation = &"PrimaryButton"
+text = "Продолжить"
+
+[node name="RestartButton" type="Button" parent="Layout/PauseOverlay/Center/Panel/Content"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+text = "Начать заново"
+
+[node name="MenuButton" type="Button" parent="Layout/PauseOverlay/Center/Panel/Content"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+text = "В главное меню"
 
 [node name="CheckpointHintTimer" type="Timer" parent="."]
 unique_name_in_owner = true

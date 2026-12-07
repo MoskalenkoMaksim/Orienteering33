@@ -50,14 +50,11 @@ func reset() -> void:
 	progress_changed.emit(_captured_count, _checkpoint_count, expected_checkpoint_id)
 
 
-func can_finish() -> bool:
-	return _checkpoint_count == MapConfig.REQUIRED_CHECKPOINT_COUNT and _captured_count == _checkpoint_count
-
-
 func build_results(elapsed_seconds: float) -> ScoreResults:
 	var results := ScoreResults.new()
 	results.elapsed_seconds = elapsed_seconds
 	results.captured_count = _captured_count
+	results.disqualified = _captured_count < _checkpoint_count
 	for index in _checkpoint_count:
 		results.checkpoint_statuses.append(index < _captured_count)
 	return results

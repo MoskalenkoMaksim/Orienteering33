@@ -1,48 +1,99 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=20 format=3]
 
 [ext_resource type="Script" path="res://scripts/world/checkpoint.gd" id="1"]
+[ext_resource type="Shader" path="res://assets/shaders/checkpoint_flag.gdshader" id="2"]
 
 [sub_resource type="CylinderShape3D" id="CaptureZone"]
 height = 3.0
 radius = 1.8
 
-[sub_resource type="StandardMaterial3D" id="White"]
-albedo_color = Color(0.99, 0.93, 0.81, 1)
+[sub_resource type="ShaderMaterial" id="FlagFabric"]
+shader = ExtResource("2")
+
+[sub_resource type="QuadMesh" id="FlagPanel"]
+material = SubResource("FlagFabric")
+size = Vector2(0.42, 0.42)
+subdivide_width = 8
+subdivide_depth = 8
+
+[sub_resource type="StandardMaterial3D" id="GalvanizedSteel"]
+albedo_color = Color(0.38, 0.42, 0.43, 1)
+metallic = 0.6
+roughness = 0.52
+
+[sub_resource type="CylinderMesh" id="Post"]
+material = SubResource("GalvanizedSteel")
+top_radius = 0.019
+bottom_radius = 0.024
+height = 1.48
+radial_segments = 12
+
+[sub_resource type="CylinderMesh" id="Clamp"]
+material = SubResource("GalvanizedSteel")
+top_radius = 0.03
+bottom_radius = 0.03
+height = 0.026
+radial_segments = 12
+
+[sub_resource type="StandardMaterial3D" id="MountPlastic"]
+albedo_color = Color(0.064, 0.075, 0.078, 1)
+roughness = 0.75
+
+[sub_resource type="StandardMaterial3D" id="StationPlastic"]
+albedo_color = Color(0.78, 0.11, 0.045, 1)
+roughness = 0.55
+
+[sub_resource type="BoxMesh" id="StationBase"]
+material = SubResource("MountPlastic")
+size = Vector3(0.223, 0.02, 0.115)
+
+[sub_resource type="BoxMesh" id="StationHousing"]
+material = SubResource("StationPlastic")
+size = Vector3(0.234, 0.046, 0.124)
+
+[sub_resource type="TorusMesh" id="PunchRim"]
+material = SubResource("MountPlastic")
+inner_radius = 0.018
+outer_radius = 0.026
+rings = 20
+ring_segments = 8
+
+[sub_resource type="CylinderMesh" id="PunchRecess"]
+material = SubResource("MountPlastic")
+top_radius = 0.02
+bottom_radius = 0.02
+height = 0.002
+radial_segments = 20
+
+[sub_resource type="StandardMaterial3D" id="IndicatorLens"]
+albedo_color = Color(0.64, 0.84, 0.46, 1)
+roughness = 0.25
+
+[sub_resource type="CylinderMesh" id="Indicator"]
+material = SubResource("IndicatorLens")
+top_radius = 0.009
+bottom_radius = 0.01
+height = 0.004
+radial_segments = 12
+
+[sub_resource type="StandardMaterial3D" id="CordMaterial"]
+albedo_color = Color(0.83, 0.79, 0.65, 1)
 roughness = 1.0
 
-[sub_resource type="StandardMaterial3D" id="Orange"]
-albedo_color = Color(0.96, 0.39, 0.14, 1)
-roughness = 1.0
-
-[sub_resource type="CylinderMesh" id="WhiteSection"]
-material = SubResource("White")
-top_radius = 0.45
-bottom_radius = 0.45
-height = 0.39
-radial_segments = 3
-rings = 0
-cap_bottom = false
-
-[sub_resource type="CylinderMesh" id="OrangeSection"]
-material = SubResource("Orange")
-top_radius = 0.45
-bottom_radius = 0.45
-height = 0.52
-radial_segments = 3
-rings = 0
-cap_top = false
-
-[sub_resource type="StandardMaterial3D" id="Wood"]
-albedo_color = Color(0.42, 0.31, 0.22, 1)
-roughness = 1.0
-
-[sub_resource type="CylinderMesh" id="Stake"]
-material = SubResource("Wood")
-top_radius = 0.048
-bottom_radius = 0.06
-height = 1.84
+[sub_resource type="CylinderMesh" id="Cord"]
+material = SubResource("CordMaterial")
+top_radius = 0.0024
+bottom_radius = 0.0024
+height = 1.0
 radial_segments = 6
-rings = 0
+
+[sub_resource type="StandardMaterial3D" id="PlateEnamel"]
+albedo_color = Color(0.92, 0.92, 0.86, 1)
+roughness = 0.63
+
+[sub_resource type="BoxMesh" id="CodePlate"]
+material = SubResource("PlateEnamel")
+size = Vector3(0.25, 0.12, 0.006)
 
 [node name="Checkpoint" type="Area3D"]
 collision_layer = 0
@@ -53,22 +104,102 @@ script = ExtResource("1")
 position = Vector3(0, 0.9, 0)
 shape = SubResource("CaptureZone")
 
-[node name="Stake" type="MeshInstance3D" parent="."]
-position = Vector3(0.82, 0.71, 0)
-mesh = SubResource("Stake")
+[node name="Equipment" type="Node3D" parent="."]
+position = Vector3(0.82, 0, 0)
 
-[node name="WhiteSection" type="MeshInstance3D" parent="."]
-position = Vector3(0.82, 1.375, 0)
-rotation_degrees = Vector3(0, 30, 0)
-mesh = SubResource("WhiteSection")
+[node name="Stake" type="MeshInstance3D" parent="Equipment"]
+position = Vector3(0, 0.52, 0)
+mesh = SubResource("Post")
 
-[node name="OrangeSection" type="MeshInstance3D" parent="."]
-position = Vector3(0.82, 0.92, 0)
-rotation_degrees = Vector3(0, 30, 0)
-mesh = SubResource("OrangeSection")
+[node name="FlagClamp" type="MeshInstance3D" parent="Equipment"]
+position = Vector3(0, 1.13, 0)
+mesh = SubResource("Clamp")
+
+[node name="Flag" type="Node3D" parent="Equipment"]
+position = Vector3(0, 0.82, 0)
+
+[node name="FrontPanel" type="MeshInstance3D" parent="Equipment/Flag"]
+position = Vector3(0, 0, 0.121244)
+mesh = SubResource("FlagPanel")
+
+[node name="RightPanel" type="MeshInstance3D" parent="Equipment/Flag"]
+position = Vector3(0.105, 0, -0.060622)
+rotation_degrees = Vector3(0, 120, 0)
+mesh = SubResource("FlagPanel")
+
+[node name="LeftPanel" type="MeshInstance3D" parent="Equipment/Flag"]
+position = Vector3(-0.105, 0, -0.060622)
+rotation_degrees = Vector3(0, -120, 0)
+mesh = SubResource("FlagPanel")
+
+[node name="FrontRightCord" type="MeshInstance3D" parent="Equipment/Flag"]
+position = Vector3(0.105, 0.26, 0.060622)
+rotation_degrees = Vector3(67.59, -120, 0)
+scale = Vector3(1, 0.2623, 1)
+mesh = SubResource("Cord")
+
+[node name="FrontLeftCord" type="MeshInstance3D" parent="Equipment/Flag"]
+position = Vector3(-0.105, 0.26, 0.060622)
+rotation_degrees = Vector3(67.59, 120, 0)
+scale = Vector3(1, 0.2623, 1)
+mesh = SubResource("Cord")
+
+[node name="RearCord" type="MeshInstance3D" parent="Equipment/Flag"]
+position = Vector3(0, 0.26, -0.121244)
+rotation_degrees = Vector3(67.59, 0, 0)
+scale = Vector3(1, 0.2623, 1)
+mesh = SubResource("Cord")
+
+[node name="Station" type="Node3D" parent="Equipment"]
+position = Vector3(0, 1.26, 0)
+rotation_degrees = Vector3(-8, 0, 0)
+
+[node name="Base" type="MeshInstance3D" parent="Equipment/Station"]
+position = Vector3(0, 0.008, 0)
+mesh = SubResource("StationBase")
+
+[node name="Housing" type="MeshInstance3D" parent="Equipment/Station"]
+position = Vector3(0, 0.04, 0)
+mesh = SubResource("StationHousing")
+
+[node name="PunchRim" type="MeshInstance3D" parent="Equipment/Station"]
+position = Vector3(0.039, 0.063, 0)
+mesh = SubResource("PunchRim")
+
+[node name="PunchRecess" type="MeshInstance3D" parent="Equipment/Station"]
+position = Vector3(0.039, 0.064, 0)
+mesh = SubResource("PunchRecess")
+
+[node name="Indicator" type="MeshInstance3D" parent="Equipment/Station"]
+position = Vector3(-0.061, 0.064, 0)
+mesh = SubResource("Indicator")
+
+[node name="FrontPlate" type="MeshInstance3D" parent="Equipment"]
+position = Vector3(0, 1.194, 0.025)
+mesh = SubResource("CodePlate")
+
+[node name="FrontCode" type="Label3D" parent="Equipment/FrontPlate"]
+position = Vector3(0, 0, 0.0035)
+font_size = 44
+pixel_size = 0.0028
+modulate = Color(0.045, 0.053, 0.052, 1)
+outline_size = 0
+
+[node name="BackPlate" type="MeshInstance3D" parent="Equipment"]
+position = Vector3(0, 1.194, -0.025)
+rotation_degrees = Vector3(0, 180, 0)
+mesh = SubResource("CodePlate")
+
+[node name="BackCode" type="Label3D" parent="Equipment/BackPlate"]
+position = Vector3(0, 0, 0.0035)
+font_size = 44
+pixel_size = 0.0028
+modulate = Color(0.045, 0.053, 0.052, 1)
+outline_size = 0
 
 [node name="Number" type="Label3D" parent="."]
-position = Vector3(0.82, 1.96, 0)
+visible = false
+position = Vector3(0.82, 1.62, 0)
 billboard = 1
 pixel_size = 0.0085
 font_size = 42

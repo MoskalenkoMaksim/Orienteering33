@@ -18,7 +18,9 @@ func _ready() -> void:
 	GameManager.controls_visibility_changed.connect(_on_controls_visibility_changed)
 	GameManager.state_changed.connect(_hud.show_session_state)
 	_world.boundary_contact_changed.connect(_hud.show_boundary_hint)
+	_world.instruments_ready.connect(_bind_instruments)
 	_world.minimap_loaded.connect(_hud.show_minimap)
+	_world.course_generated.connect(_hud.show_course)
 	_world.navigation_updated.connect(_hud.update_navigation)
 	_world.checkpoint_entered.connect(_on_checkpoint_entered)
 	_world.finish_entered.connect(_on_finish_entered)
@@ -28,13 +30,21 @@ func _ready() -> void:
 	_score.progress_changed.connect(_hud.show_checkpoint_progress)
 	_score.wrong_order.connect(_hud.show_checkpoint_order_hint)
 	_score.wrong_order.connect(AudioManager.play_wrong_order.unbind(2))
-	_score.all_checkpoints_captured.connect(GameManager.finish_game)
 	_timer.elapsed_second_changed.connect(_hud.show_elapsed_time)
 	_menu.focus_start.call_deferred()
 
 
+func _bind_instruments(instruments: HandInstruments) -> void:
+	var map := instruments.cartography
+	_world.minimap_loaded.connect(map.set_terrain)
+	_world.course_generated.connect(map.set_course)
+	_world.navigation_updated.connect(instruments.update_heading)
+	_score.checkpoint_captured.connect(map.mark_checkpoint_captured.unbind(1))
+	_score.progress_changed.connect(instruments.show_progress)
+
+
 func _on_state_changed(_previous: GameManager.GameState, state: GameManager.GameState) -> void:
-	_screen_background.visible = state != GameManager.GameState.PLAYING
+	_screen_background.visible = state != GameManager.GameState.PLAYING and state != GameManager.GameState.PAUSED
 	_menu.visible = state == GameManager.GameState.MENU or state == GameManager.GameState.LOADING
 	_menu.set_loading(state == GameManager.GameState.LOADING)
 	if state != GameManager.GameState.FINISHED:
@@ -84,5 +94,4 @@ func _on_checkpoint_captured(checkpoint_id: int, _captured_count: int) -> void:
 
 
 func _on_finish_entered() -> void:
-	if GameManager.state == GameManager.GameState.PLAYING and not GameManager.finish_game():
-		_hud.show_finish_locked_hint(_score.expected_checkpoint_id)
+	GameManager.finish_game()
