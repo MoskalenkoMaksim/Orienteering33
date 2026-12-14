@@ -7,7 +7,9 @@ signal checkpoint_entered(checkpoint_id: int)
 signal finish_entered
 signal instruments_ready(instruments: HandInstruments)
 signal minimap_loaded(bounds: Rect2, texture: Texture2D)
-signal course_generated(start: Vector2, checkpoints: Array[MapConfig.CheckpointSite], finish: Vector2)
+signal course_generated(
+	start: Vector2, checkpoints: Array[MapConfig.CheckpointSite], finish: Vector2
+)
 signal navigation_updated(map_position: Vector2, view_heading: Vector2)
 
 const MAP_DIRECTORY := "res://data/maps/"
@@ -36,9 +38,10 @@ func load_map(map_id: StringName) -> Error:
 
 	var json := JSON.new()
 	if json.parse(file.get_as_text()) != OK:
-		return _fail(ERR_PARSE_ERROR, "%s, строка %d — %s" % [
-			path, json.get_error_line(), json.get_error_message()
-		])
+		return _fail(
+			ERR_PARSE_ERROR,
+			"%s, строка %d — %s" % [path, json.get_error_line(), json.get_error_message()]
+		)
 	if not json.data is Dictionary:
 		return _fail(ERR_INVALID_DATA, "%s должен содержать объект JSON." % path)
 
@@ -64,14 +67,19 @@ func load_map(map_id: StringName) -> Error:
 	else:
 		rng.seed = config.checkpoint_generation.seed.to_int()
 	config.checkpoint_seed = rng.seed
-	config.checkpoints = CheckpointGenerator.generate(world, config, rng,
-		capsule.radius + player.safe_margin, player.floor_max_angle)
+	config.checkpoints = CheckpointGenerator.generate(
+		world, config, rng, capsule.radius + player.safe_margin, player.floor_max_angle
+	)
 	if config.checkpoints.is_empty():
 		player.free()
 		world.free()
-		return _fail(ERR_CANT_CREATE, "Не удалось разместить %d КП с заданными ограничениями. Seed %d." % [
-			config.checkpoint_generation.count, config.checkpoint_seed
-		])
+		return _fail(
+			ERR_CANT_CREATE,
+			(
+				"Не удалось разместить %d КП с заданными ограничениями. Seed %d."
+				% [config.checkpoint_generation.count, config.checkpoint_seed]
+			)
+		)
 
 	_add_checkpoints(world, config.checkpoints)
 	_add_finish_trigger(world.get_node("Finish"))
@@ -89,14 +97,17 @@ func load_map(map_id: StringName) -> Error:
 	instruments_ready.emit(player.get_node("CameraController/Camera3D/HandInstruments"))
 	minimap_loaded.emit(config.bounds, minimap)
 	course_generated.emit(config.start, config.checkpoints, config.finish)
+	# Ранние выходы сохраняют конкретную причину сбоя загрузки.
+	# gdlint: ignore=max-returns
 	return OK
 
 
 func _on_player_navigation_updated(world_position: Vector3, view_forward: Vector3) -> void:
 	var map_position := _world.to_local(world_position)
 	var map_forward := _world.global_basis.inverse() * view_forward
-	navigation_updated.emit(Vector2(map_position.x, map_position.z),
-		Vector2(map_forward.x, map_forward.z).normalized())
+	navigation_updated.emit(
+		Vector2(map_position.x, map_position.z), Vector2(map_forward.x, map_forward.z).normalized()
+	)
 
 
 func reset() -> void:
@@ -161,16 +172,24 @@ func _read_config(data: Dictionary, map_id: StringName) -> MapConfig:
 		return _invalid_field("bounds")
 	if absf(config.bounds.position.x) > 10000 or absf(config.bounds.position.y) > 10000:
 		return _invalid_field("bounds")
-	if not _in_range(config.bounds.size.x, 20, 1200) or not _in_range(config.bounds.size.y, 20, 1200):
+	if (
+		not _in_range(config.bounds.size.x, 20, 1200)
+		or not _in_range(config.bounds.size.y, 20, 1200)
+	):
 		return _invalid_field("bounds")
 
 	for field in ["start", "finish"]:
 		var point: Variant = data.get(field)
-		if not _is_tuple(point, 2) or not config.bounds.grow(-2.0).has_point(Vector2(point[0], point[1])):
+		if (
+			not _is_tuple(point, 2)
+			or not config.bounds.grow(-2.0).has_point(Vector2(point[0], point[1]))
+		):
 			return _invalid_field(field)
 		config.set(field, Vector2(point[0], point[1]))
 
-	if not _read_checkpoint_generation(data.get("checkpoint_generation", {}), config.checkpoint_generation):
+	if not _read_checkpoint_generation(
+		data.get("checkpoint_generation", {}), config.checkpoint_generation
+	):
 		return null
 	var sites: Variant = data.get("checkpoint_sites")
 	if not sites is Array:
@@ -200,6 +219,8 @@ func _read_config(data: Dictionary, map_id: StringName) -> MapConfig:
 		if landform == null:
 			return _invalid_field("landforms[%d]" % index)
 		config.landforms.append(landform)
+	# Ранние выходы указывают на первое некорректное поле JSON.
+	# gdlint: ignore=max-returns
 	return config
 
 
@@ -228,7 +249,11 @@ func _read_checkpoint_generation(value: Variant, settings: MapConfig.CheckpointG
 			settings.set(field, float(number))
 	var fixed_seed: Variant = value.get("seed")
 	if fixed_seed != null:
-		if not fixed_seed is String or not fixed_seed.is_valid_int() or str(fixed_seed.to_int()) != fixed_seed:
+		if (
+			not fixed_seed is String
+			or not fixed_seed.is_valid_int()
+			or str(fixed_seed.to_int()) != fixed_seed
+		):
 			_invalid_field("checkpoint_generation.seed")
 			return false
 		settings.seed = fixed_seed
@@ -241,12 +266,22 @@ func _read_checkpoint_site(entry: Variant, bounds: Rect2) -> MapConfig.Checkpoin
 	var coordinates: Variant = entry.get("position")
 	var code: Variant = entry.get("code")
 	var description: Variant = entry.get("description")
-	if not _is_tuple(coordinates, 2) or not (code is int or code is float) \
-			or not _in_range(code, 1, 999) or code != int(code) or not description is String:
+	if (
+		not _is_tuple(coordinates, 2)
+		or not (code is int or code is float)
+		or not _in_range(code, 1, 999)
+		or code != int(code)
+		or not description is String
+	):
 		return null
 	var point := Vector2(coordinates[0], coordinates[1])
 	var caption: String = description.strip_edges()
-	if not bounds.has_point(point) or caption.is_empty() or caption.contains("\n") or caption.contains("\r"):
+	if (
+		not bounds.has_point(point)
+		or caption.is_empty()
+		or caption.contains("\n")
+		or caption.contains("\r")
+	):
 		return null
 	return MapConfig.CheckpointSite.new(point, int(code), caption)
 
@@ -282,6 +317,8 @@ func _read_landform(entry: Variant, bounds: Rect2) -> MapConfig.Landform:
 		if not inner_bounds.has_point(point) or (not path.is_empty() and path[-1] == point):
 			return null
 		path.append(point)
+	# Ранние выходы отбрасывают некорректный рельеф до его создания.
+	# gdlint: ignore=max-returns
 	return MapConfig.Landform.new(kind, path, radius, depth, water)
 
 
@@ -317,6 +354,8 @@ func _read_layout_item(config: MapConfig, field: String, entry: Variant) -> bool
 			if not _in_range(entry[2], 0.3, 4):
 				return false
 			config.rocks.append(Vector3(entry[0], entry[1], entry[2]))
+	# Ранние выходы проверяют ограничения каждого типа объекта.
+	# gdlint: ignore=max-returns
 	return true
 
 

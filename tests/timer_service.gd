@@ -14,15 +14,19 @@ func _ready() -> void:
 	var elapsed_before_duplicate := timer.get_elapsed_seconds()
 	_expect(elapsed_before_duplicate > 0.0, "После запуска время идёт")
 	timer.start()
-	_expect(timer.get_elapsed_seconds() >= elapsed_before_duplicate,
-		"Повторный запуск сохраняет накопленное время")
+	_expect(
+		timer.get_elapsed_seconds() >= elapsed_before_duplicate,
+		"Повторный запуск сохраняет накопленное время"
+	)
 
 	timer.stop()
 	var stopped_time := timer.get_elapsed_seconds()
 	OS.delay_msec(20)
 	timer.stop()
-	_expect(timer.get_elapsed_seconds() == stopped_time,
-		"Остановка фиксирует время, повторная остановка его не меняет")
+	_expect(
+		timer.get_elapsed_seconds() == stopped_time,
+		"Остановка фиксирует время, повторная остановка его не меняет"
+	)
 
 	timer.start()
 	OS.delay_msec(20)

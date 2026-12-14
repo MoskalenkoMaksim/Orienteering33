@@ -2,6 +2,7 @@ class_name MapConfig
 extends RefCounted
 ## Координаты X/Z в метрах. Высота точек определяется поверхностью карты.
 
+
 class CheckpointGeneration:
 	var count := 8
 	var min_distance := 75.0
@@ -31,7 +32,9 @@ class Landform:
 	var water_depth: float
 	var bounds: Rect2
 
-	func _init(type: Kind, points: PackedVector2Array, width: float, cut: float, water: float) -> void:
+	func _init(
+		type: Kind, points: PackedVector2Array, width: float, cut: float, water: float
+	) -> void:
 		kind = type
 		path = points
 		radius = width
@@ -46,7 +49,9 @@ class Landform:
 		var closest := 0
 		var distance := INF
 		for index in range(1, path.size()):
-			var candidate := Geometry2D.get_closest_point_to_segment(point, path[index - 1], path[index])
+			var candidate := Geometry2D.get_closest_point_to_segment(
+				point, path[index - 1], path[index]
+			)
 			var candidate_distance := point.distance_squared_to(candidate)
 			if candidate_distance < distance:
 				closest = index - 1

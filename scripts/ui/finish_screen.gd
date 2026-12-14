@@ -12,9 +12,9 @@ extends CenterContainer
 func show_results(results: ScoreResults) -> void:
 	_disqualification.visible = results.disqualified
 	_elapsed_time.text = "Итоговое время: %s" % TimerService.format_time(results.elapsed_seconds)
-	_checkpoint_count.text = "Взято КП: %d / %d" % [
-		results.captured_count, results.checkpoint_statuses.size()
-	]
+	_checkpoint_count.text = (
+		"Взято КП: %d / %d" % [results.captured_count, results.checkpoint_statuses.size()]
+	)
 	var statuses := PackedStringArray()
 	for index in results.checkpoint_statuses.size():
 		var status := "взят" if results.checkpoint_statuses[index] else "не взят"

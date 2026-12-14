@@ -1,0 +1,17 @@
+source = ["project.godot", "export_presets.cfg", "requirements-dev.txt", "assets", "data", "scenes", "scripts", "tests", "tools", "ops"]
+
+[[stage]]
+name = "Сборка и unit-тесты"
+command = ["build"]
+
+[[stage]]
+name = "Раскатка на Staging"
+command = ["deploy", "staging"]
+
+[[stage]]
+name = "E2E на Staging"
+command = ["e2e"]
+
+[[stage]]
+name = "Раскатка на Production"
+command = ["deploy", "production"]

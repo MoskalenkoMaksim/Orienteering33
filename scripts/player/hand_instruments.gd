@@ -7,9 +7,9 @@ const TRAVEL_TIME := 0.32
 
 var _raised := false
 var _lift := 0.0
+@onready var cartography: MinimapWidget = $MapViewport/Cartography
 @onready var _sheet: MeshInstance3D = $Map
 @onready var _viewport: SubViewport = $MapViewport
-@onready var cartography: MinimapWidget = $MapViewport/Cartography
 
 
 func _ready() -> void:

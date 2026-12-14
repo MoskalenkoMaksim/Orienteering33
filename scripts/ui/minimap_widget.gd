@@ -31,7 +31,9 @@ func set_north(north: Vector2) -> bool:
 	return true
 
 
-func set_course(start: Vector2, checkpoints: Array[MapConfig.CheckpointSite], finish: Vector2) -> void:
+func set_course(
+	start: Vector2, checkpoints: Array[MapConfig.CheckpointSite], finish: Vector2
+) -> void:
 	_start = start
 	_finish = finish
 	_checkpoints = checkpoints
@@ -98,8 +100,14 @@ func _draw() -> void:
 	_draw_leg(centers[-1], finish, RADIUS, END_RADIUS)
 
 	var tip := start.direction_to(centers[0]) * END_RADIUS
-	draw_polyline(PackedVector2Array([start + tip, start + tip.rotated(TAU / 3),
-		start + tip.rotated(-TAU / 3), start + tip]), COURSE, 2.1, true)
+	draw_polyline(
+		PackedVector2Array(
+			[start + tip, start + tip.rotated(TAU / 3), start + tip.rotated(-TAU / 3), start + tip]
+		),
+		COURSE,
+		2.1,
+		true
+	)
 	draw_circle(finish, END_RADIUS, COURSE, false, 1.8, true)
 	draw_circle(finish, RADIUS - 1, COURSE, false, 1.8, true)
 	for index in centers.size():
@@ -114,14 +122,17 @@ func _draw_leg(from: Vector2, to: Vector2, from_radius: float, to_radius: float)
 	draw_line(endpoints[0], endpoints[1], COURSE, 1.4, true)
 
 
-static func _leg_endpoints(from: Vector2, to: Vector2, from_radius: float,
-		to_radius: float) -> PackedVector2Array:
+static func _leg_endpoints(
+	from: Vector2, to: Vector2, from_radius: float, to_radius: float
+) -> PackedVector2Array:
 	var direction := from.direction_to(to)
 	var from_gap := from_radius + 1.5
 	var to_gap := to_radius + 1.5
 	# Сокращаем отступы на коротком перегоне, чтобы линия оставалась видимой.
 	var scale := minf(1.0, from.distance_to(to) * 0.75 / (from_gap + to_gap))
-	return PackedVector2Array([from + direction * from_gap * scale, to - direction * to_gap * scale])
+	return PackedVector2Array(
+		[from + direction * from_gap * scale, to - direction * to_gap * scale]
+	)
 
 
 func _draw_checkpoint(id: int, center: Vector2) -> void:

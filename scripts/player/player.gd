@@ -8,10 +8,9 @@ signal navigation_updated(world_position: Vector3, view_forward: Vector3)
 @export var run_speed: float = 7.0
 
 var water_depth_at: Callable
+var _touching_boundary := false
 
 @onready var _camera_controller: Node3D = $CameraController
-
-var _touching_boundary := false
 
 
 func _process(_delta: float) -> void:
