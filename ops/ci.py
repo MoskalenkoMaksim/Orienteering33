@@ -18,6 +18,7 @@ from pathlib import Path
 
 from ops.environment import EXECUTABLE, Environment, digest
 from ops.probe import launch_args, startup
+from tests.e2e.launch import running_game
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -80,7 +81,8 @@ def command(log, args, cwd, timeout=300, env=None):
         stream.flush()
         subprocess.run(
             args, cwd=cwd, stdout=stream, stderr=subprocess.STDOUT,
-            timeout=timeout, check=True, env=env,
+            timeout=timeout, check=True,
+            env=dict(os.environ if env is None else env, PYTHONIOENCODING="utf-8"),
         )
 
 
@@ -109,8 +111,8 @@ def build(source, artifact, log, config):
     command(log, [*godot_args, "--export-release", "Windows Desktop", artifact], source, env=env)
     if not artifact.is_file():
         raise RuntimeError("The Godot export did not create an executable")
-    for scene in ("timer_service", "checkpoints"):
-        command(log, [*godot_args, f"res://tests/{scene}.tscn"], source, env=env)
+    for suite in ("unit", "integration"):
+        command(log, [sys.executable, "-m", "tests.run_godot", suite, "--godot", godot], source, env=env)
     if any(line.startswith(("SCRIPT ERROR:", "ERROR:")) for line in log.read_text(
         encoding="utf-8", errors="replace"
     ).splitlines()):
@@ -167,11 +169,18 @@ def run_pipeline(directory, source, revision, config, environments):
                         target.activate(release, sha256, "deploy")
                         stream.write(f"{target.url} release={release} sha256={sha256}\n")
                 case ["e2e"]:
-                    probe_args = ["--godot", probe_engine] if probe_engine else []
-                    command(log, [
-                        sys.executable, "-m", "tests.e2e.staging", environments["staging"].url,
-                        release, sha256, directory / "e2e", *probe_args,
-                    ], source, timeout=180)
+                    address = environments["staging"].url
+                    session = directory / "e2e"
+                    with running_game(
+                        address, release, sha256, session, config["godot"],
+                        source / "tests/e2e/gameplay.gd",
+                    ) as game:
+                        with log.open("a", encoding="utf-8") as stream:
+                            stream.write(f"Staging game ready: PID {game.pid}\n")
+                        command(log, [
+                            sys.executable, "-m", "tests.e2e.staging", address,
+                            release, sha256, session,
+                        ], source, timeout=180)
                     verified = True
                 case _:
                     raise ValueError(f'Unsupported command: {stage["command"]}')

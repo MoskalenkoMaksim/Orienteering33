@@ -5,7 +5,6 @@ extends Node
 
 const MAIN_SCENE := preload("res://scenes/main.tscn")
 const ROUTE_SIZE := 8
-const RESULT := ScoreManager.CaptureResult
 const CheckpointGenerator := preload("res://scripts/world/checkpoint_generator.gd")
 
 
@@ -18,10 +17,6 @@ class WorldWithTooFewSites:
 		return config
 
 
-var _score: ScoreManager
-var _captured: Array[Vector2i] = []
-var _wrong_order: Array[Vector2i] = []
-var _completion_count := 0
 var _failures := 0
 
 
@@ -37,21 +32,6 @@ func _ready() -> void:
 		_expect(not AudioManager.available, "Драйвер Dummy отключает звуковые эффекты")
 	if not AudioManager.available:
 		_expect(AudioManager.get_child_count() == 0, "Без аудиовыхода плееры не создаются")
-	_score = ScoreManager.new()
-	add_child(_score)
-	_score.checkpoint_captured.connect(
-		func(id: int, count: int) -> void: _captured.append(Vector2i(id, count))
-	)
-	_score.wrong_order.connect(
-		func(id: int, expected: int) -> void: _wrong_order.append(Vector2i(id, expected))
-	)
-	_score.all_checkpoints_captured.connect(func() -> void: _completion_count += 1)
-
-	_test_sequence()
-	_test_repeated_visit()
-	_test_wrong_order()
-	_test_reset()
-	_test_checkpoint_settings()
 	_test_disconnected_checkpoint_sites()
 	_test_insufficient_checkpoint_sites()
 	await _test_map_triggers()
@@ -64,123 +44,6 @@ func _ready() -> void:
 			)
 		)
 	get_tree().quit(0 if _failures == 0 else 1)
-
-
-func _test_sequence() -> void:
-	_start_route()
-	for id in range(1, ROUTE_SIZE + 1):
-		_expect(_score.expected_checkpoint_id == id, "Перед входом ожидается КП %d" % id)
-		_expect(_score.try_capture(id) == RESULT.CAPTURED, "КП %d взят по порядку" % id)
-		_expect(_score.captured_count == id, "Счёт увеличился на КП %d" % id)
-		_expect(
-			_captured.size() == id and _captured.back() == Vector2i(id, id),
-			"Отправлен сигнал взятия КП %d" % id
-		)
-		_expect(_completion_count == int(id == ROUTE_SIZE), "Завершение только после последнего КП")
-	_expect(_score.expected_checkpoint_id == 0, "После завершения следующего КП нет")
-	_expect(_wrong_order.is_empty(), "Правильная последовательность не вызывает ошибку")
-
-
-func _test_repeated_visit() -> void:
-	_start_route()
-	_score.try_capture(1)
-	_expect(_score.try_capture(1) == RESULT.ALREADY, "Повторный вход возвращает ALREADY")
-	_expect(
-		_score.captured_count == 1 and _score.expected_checkpoint_id == 2,
-		"Повторный вход сохраняет прогресс"
-	)
-	_expect(
-		_captured.size() == 1 and _wrong_order.is_empty() and _completion_count == 0,
-		"Повторный вход не отправляет сигналы"
-	)
-	for id in range(2, ROUTE_SIZE + 1):
-		_score.try_capture(id)
-	_expect(
-		_score.try_capture(ROUTE_SIZE) == RESULT.ALREADY, "Последний КП можно посетить повторно"
-	)
-	_expect(
-		_score.captured_count == ROUTE_SIZE and _completion_count == 1,
-		"Повтор последнего КП не завершает дистанцию второй раз"
-	)
-
-
-func _test_wrong_order() -> void:
-	_start_route()
-	_score.try_capture(1)
-	_expect(_score.try_capture(3) == RESULT.WRONG_ORDER, "Пропуск КП возвращает WRONG_ORDER")
-	_expect(
-		_score.captured_count == 1 and _score.expected_checkpoint_id == 2,
-		"Нарушение порядка сохраняет прогресс"
-	)
-	_expect(
-		_wrong_order == [Vector2i(3, 2)] and _captured.size() == 1 and _completion_count == 0,
-		"Сигнал ошибки передаёт посещённый и ожидаемый КП"
-	)
-	_expect(
-		_score.try_capture(2) == RESULT.CAPTURED and _score.try_capture(3) == RESULT.CAPTURED,
-		"После исправления порядка ранее пропущенный КП засчитывается"
-	)
-
-
-func _test_reset() -> void:
-	_start_route()
-	for id in range(1, ROUTE_SIZE + 1):
-		_score.try_capture(id)
-	_score.reset()
-	_expect(
-		_score.captured_count == 0 and _score.expected_checkpoint_id == 1,
-		"Сброс обнуляет счёт и возвращает первый КП"
-	)
-	for id in range(1, ROUTE_SIZE + 1):
-		_expect(_score.try_capture(id) == RESULT.CAPTURED, "После сброса КП %d снова доступен" % id)
-	_expect(_completion_count == 2, "Новая попытка снова отправляет сигнал завершения")
-	_score.configure_route(1)
-	var incomplete := _score.build_results(1.0)
-	_expect(
-		incomplete.disqualified and incomplete.checkpoint_statuses == [false],
-		"Пропуск единственного КП приводит к снятию"
-	)
-	_score.try_capture(1)
-	var complete := _score.build_results(1.0)
-	_expect(
-		not complete.disqualified and complete.checkpoint_statuses == [true],
-		"Результат использует фактическое число КП"
-	)
-
-
-func _test_checkpoint_settings() -> void:
-	var manager := WorldManager.new()
-	var settings := MapConfig.CheckpointGeneration.new()
-	var seed_text := "-9223372036854775808"
-	_expect(
-		(
-			manager._read_checkpoint_generation({"count": 3.0, "seed": seed_text}, settings)
-			and settings.count == 3
-			and settings.seed == seed_text
-		),
-		"JSON поддерживает произвольное число КП в диапазоне и полный целочисленный seed"
-	)
-	_expect(
-		(
-			not manager._read_checkpoint_generation({"count": 2.5}, settings)
-			and not manager._read_checkpoint_generation({"seed": "9223372036854775808"}, settings)
-		),
-		"Дробное число КП и переполнение seed отклоняются"
-	)
-	var data: Dictionary = JSON.parse_string(
-		FileAccess.get_file_as_string("res://data/maps/map_01.json")
-	)
-	var last: Dictionary = data.checkpoint_sites[-1]
-	var original := last.duplicate()
-	last.code = data.checkpoint_sites[0].code
-	_expect(manager._read_config(data, &"map_01") == null, "JSON отклоняет повтор кода")
-	last.code = original.code
-	last.position = data.checkpoint_sites[0].position
-	_expect(manager._read_config(data, &"map_01") == null, "JSON отклоняет повтор координат")
-	last.position = original.position
-	last.description = " "
-	_expect(manager._read_config(data, &"map_01") == null, "JSON требует описание ориентира")
-	manager.free()
 
 
 func _test_insufficient_checkpoint_sites() -> void:
@@ -1332,13 +1195,6 @@ func _send_map_wheel(button: MouseButton) -> void:
 func _wait_for_navigation() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
-
-
-func _start_route() -> void:
-	_score.configure_route(ROUTE_SIZE)
-	_captured.clear()
-	_wrong_order.clear()
-	_completion_count = 0
 
 
 func _wait_for_physics() -> void:
