@@ -12,20 +12,24 @@ func _ready() -> void:
 func _on_visibility_changed() -> void:
 	set_process_unhandled_key_input(visible)
 	if visible:
-		_bindings.text = "\n".join(PackedStringArray([
-			"Вперёд — %s" % _keys_for(&"move_forward"),
-			"Назад — %s" % _keys_for(&"move_backward"),
-			"Влево — %s" % _keys_for(&"move_left"),
-			"Вправо — %s" % _keys_for(&"move_right"),
-			"Бег — удерживайте %s" % _keys_for(&"sprint"),
-			"Обзор — движение мыши",
-			"Поднять / опустить карту — %s" % _keys_for(&"toggle_hand_map"),
-			"Открыть / закрыть карту — %s" % _keys_for(&"toggle_map"),
-			"Масштаб карты — колесо мыши",
-			"Сдвиг увеличенной карты — стрелки",
-			"Пауза / продолжение — %s" % _keys_for(&"ui_cancel"),
-			"Закрыть этот экран — %s" % _keys_for(&"ui_cancel")
-		]))
+		_bindings.text = "\n".join(
+			PackedStringArray(
+				[
+					"Вперёд — %s" % _keys_for(&"move_forward"),
+					"Назад — %s" % _keys_for(&"move_backward"),
+					"Влево — %s" % _keys_for(&"move_left"),
+					"Вправо — %s" % _keys_for(&"move_right"),
+					"Бег — удерживайте %s" % _keys_for(&"sprint"),
+					"Обзор — движение мыши",
+					"Поднять / опустить карту — %s" % _keys_for(&"toggle_hand_map"),
+					"Открыть / закрыть карту — %s" % _keys_for(&"toggle_map"),
+					"Масштаб карты — колесо мыши",
+					"Сдвиг увеличенной карты — стрелки",
+					"Пауза / продолжение — %s" % _keys_for(&"ui_cancel"),
+					"Закрыть этот экран — %s" % _keys_for(&"ui_cancel")
+				]
+			)
+		)
 		_back_button.grab_focus()
 
 

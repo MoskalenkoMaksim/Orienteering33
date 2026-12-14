@@ -56,7 +56,10 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if GameManager.state == GameManager.GameState.PLAYING and event.is_action_pressed(&"toggle_map"):
+	if (
+		GameManager.state == GameManager.GameState.PLAYING
+		and event.is_action_pressed(&"toggle_map")
+	):
 		_map_panel.visible = not _map_panel.visible
 		get_viewport().set_input_as_handled()
 
@@ -95,7 +98,9 @@ func _change_map_zoom(step: int) -> void:
 func _layout_map() -> void:
 	var panel_minimum := _map_panel.get_combined_minimum_size()
 	var panel_chrome := _map_panel.get_theme_stylebox(&"panel").get_minimum_size()
-	var legend_width := _map_legend.get_combined_minimum_size().x + _map_content.get_theme_constant(&"separation")
+	var legend_width := (
+		_map_legend.get_combined_minimum_size().x + _map_content.get_theme_constant(&"separation")
+	)
 	var sheet_chrome := _map_sheet.get_combined_minimum_size().y + panel_chrome.y
 	var available := _layout.size - Vector2(panel_chrome.x + legend_width * 2.0, sheet_chrome)
 	# Оставляем место для таймера слева от карты или над ней.
@@ -103,7 +108,9 @@ func _layout_map() -> void:
 	var side_below := minf(available.x - 32.0, available.y - status_edge.y * 2.0)
 	var side_beside := minf(available.x - status_edge.x * 2.0, available.y - 32.0)
 	var side := floorf(maxf(0.0, maxf(side_below, side_beside)))
-	_map_panel.size = Vector2(side + panel_chrome.x + legend_width, side + sheet_chrome).max(panel_minimum)
+	_map_panel.size = Vector2(side + panel_chrome.x + legend_width, side + sheet_chrome).max(
+		panel_minimum
+	)
 	_map_panel.position = (_layout.size - _map_panel.size + Vector2(legend_width, 0.0)) * 0.5
 
 
@@ -152,7 +159,9 @@ func show_minimap(bounds: Rect2, texture: Texture2D) -> void:
 	_minimap.set_terrain(bounds, texture)
 
 
-func show_course(start: Vector2, checkpoints: Array[MapConfig.CheckpointSite], finish: Vector2) -> void:
+func show_course(
+	start: Vector2, checkpoints: Array[MapConfig.CheckpointSite], finish: Vector2
+) -> void:
 	_minimap.set_course(start, checkpoints, finish)
 	var rows := PackedStringArray()
 	for index in checkpoints.size():

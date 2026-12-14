@@ -24,20 +24,29 @@ func _draw() -> void:
 	draw_circle(center, radius, Color("#14251f"), true, -1.0, true)
 	draw_arc(center, radius - 1.0, 0.0, TAU, 48, Color("#76897a"), 1.5, true)
 	for direction in [Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT]:
-		draw_line(center + direction * (radius - 7), center + direction * (radius - 3),
-			Color("#bbc9bf"), 1.5, true)
+		draw_line(
+			center + direction * (radius - 7),
+			center + direction * (radius - 3),
+			Color("#bbc9bf"),
+			1.5,
+			true
+		)
 
 	var north := north_in_view(_heading)
 	var side := north.orthogonal() * radius * 0.16
-	draw_colored_polygon(PackedVector2Array([
-		center - north * radius * 0.48, center - side, center + side
-	]), Color("#a5b3aa"))
-	draw_colored_polygon(PackedVector2Array([
-		center + north * radius * 0.67, center + side, center - side
-	]), NEEDLE_COLOR)
+	draw_colored_polygon(
+		PackedVector2Array([center - north * radius * 0.48, center - side, center + side]),
+		Color("#a5b3aa")
+	)
+	draw_colored_polygon(
+		PackedVector2Array([center + north * radius * 0.67, center + side, center - side]),
+		NEEDLE_COLOR
+	)
 	draw_circle(center, 2.0, Color("#14251f"))
 	var font := get_theme_default_font()
 	var north_label := center + north * radius * 0.81
-	north_label += Vector2(-font.get_string_size("С", HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x * 0.5,
-		(font.get_ascent(12) - font.get_descent(12)) * 0.5)
+	north_label += Vector2(
+		-font.get_string_size("С", HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x * 0.5,
+		(font.get_ascent(12) - font.get_descent(12)) * 0.5
+	)
 	draw_string(font, north_label, "С", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, NEEDLE_COLOR)

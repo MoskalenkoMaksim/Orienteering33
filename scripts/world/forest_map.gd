@@ -2,6 +2,8 @@ class_name ForestMap
 extends Node3D
 ## Собирает геометрию из фиксированной раскладки карты.
 
+enum CourseCell { BLOCKED = 1, VISITED = 2, REACHABLE = 4 }
+
 const GRID_STEP := 4.0
 const TRUNK_RADIUS := 0.28
 const TRUNK_HEIGHT := 4.0
@@ -17,8 +19,6 @@ const MIN_STREAM_GRADE := 0.02
 const STREAM_BANK_TOE := 0.36
 const WATER_SHADER := preload("res://assets/shaders/forest_water.gdshader")
 const NEIGHBORS := [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
-
-enum CourseCell { BLOCKED = 1, VISITED = 2, REACHABLE = 4 }
 
 var _bounds: Rect2
 var _cells: Vector2i
@@ -69,7 +69,9 @@ func _build_terrain(config: MapConfig) -> void:
 					segment = landform.closest_segment(point)
 					var from := landform.path[segment]
 					var direction := landform.path[segment + 1] - from
-					along = clampf((point - from).dot(direction) / direction.length_squared(), 0.0, 1.0)
+					along = clampf(
+						(point - from).dot(direction) / direction.length_squared(), 0.0, 1.0
+					)
 					closest = from + direction * along
 				var distance := point.distance_to(closest) / landform.radius
 				if distance >= 1.0:
@@ -81,14 +83,18 @@ func _build_terrain(config: MapConfig) -> void:
 					var level := bed + landform.water_depth
 					var bank_grade := (landform.water_depth + 0.25) / (STREAM_BANK_TOE - 0.10)
 					var channel := bed + maxf(0.0, distance - 0.10) * bank_grade
-					elevation = lerpf(channel, elevation, smoothstep(STREAM_BANK_TOE, 1.0, distance))
+					elevation = lerpf(
+						channel, elevation, smoothstep(STREAM_BANK_TOE, 1.0, distance)
+					)
 					# Склон снаружи берега может опуститься ниже воды в русле.
 					if distance >= STREAM_BANK_TOE:
 						level = minf(level, elevation - (channel - level))
 					water_level = maxf(water_level, level)
 					# Сохраняем полную разницу высот для точного пересечения воды с берегом.
 					depth_floor = -INF
-					var soil := STREAM_BED_COLOR.lerp(WET_BANK_COLOR, smoothstep(0.18, 0.54, distance))
+					var soil := STREAM_BED_COLOR.lerp(
+						WET_BANK_COLOR, smoothstep(0.18, 0.54, distance)
+					)
 					color = color.lerp(soil, 1.0 - smoothstep(0.35, 0.82, distance))
 				elif landform.water_depth > 0.0:
 					var bed := _hill_height(closest, config.hills) - landform.depth
@@ -125,8 +131,12 @@ func _build_terrain(config: MapConfig) -> void:
 			var cc := colors[_grid_index(x, z + 1)]
 			var cd := colors[_grid_index(x + 1, z + 1)]
 			var facet := sin(float(x * 91 + z * 37)) * 0.024
-			_add_face(surface, a, b, c, ca.lightened(facet), cb.lightened(facet), cc.lightened(facet))
-			_add_face(surface, b, d, c, cb.lightened(-facet), cd.lightened(-facet), cc.lightened(-facet))
+			_add_face(
+				surface, a, b, c, ca.lightened(facet), cb.lightened(facet), cc.lightened(facet)
+			)
+			_add_face(
+				surface, b, d, c, cb.lightened(-facet), cd.lightened(-facet), cc.lightened(-facet)
+			)
 			var da := _water_depths[_grid_index(x, z)]
 			var db := _water_depths[_grid_index(x + 1, z)]
 			var dc := _water_depths[_grid_index(x, z + 1)]
@@ -180,8 +190,15 @@ func _add_water_face(surface: SurfaceTool, corners: Array[Vector3], depths: Vect
 		var b := outline[index]
 		var c := outline[index + 1]
 		if (c - a).cross(b - a).length_squared() > 0.000001:
-			_add_face(surface, a, b, c, Color(water_depths[0], 0, 0), Color(water_depths[index], 0, 0),
-				Color(water_depths[index + 1], 0, 0))
+			_add_face(
+				surface,
+				a,
+				b,
+				c,
+				Color(water_depths[0], 0, 0),
+				Color(water_depths[index], 0, 0),
+				Color(water_depths[index + 1], 0, 0)
+			)
 
 
 func _hill_height(point: Vector2, hills: Array[Vector4]) -> float:
@@ -196,7 +213,9 @@ func _ground_color(point: Vector2, trails: Array[PackedVector2Array]) -> Color:
 	var distance_squared := INF
 	for trail in trails:
 		for index in range(1, trail.size()):
-			var closest := Geometry2D.get_closest_point_to_segment(point, trail[index - 1], trail[index])
+			var closest := Geometry2D.get_closest_point_to_segment(
+				point, trail[index - 1], trail[index]
+			)
 			distance_squared = minf(distance_squared, point.distance_squared_to(closest))
 	var distance := sqrt(distance_squared)
 	var patches := 0.5 + 0.25 * sin(point.x * 0.026 + cos(point.y * 0.035))
@@ -219,9 +238,13 @@ func ground_position(point: Vector2) -> Vector3:
 	return Vector3(point.x, _sample_grid(point, _heights), point.y)
 
 
-func reachable_checkpoint_sites(start: Vector2, sites: Array[MapConfig.CheckpointSite],
-		max_grade: float, player_clearance: float,
-		checkpoint_clearance: float) -> Array[MapConfig.CheckpointSite]:
+func reachable_checkpoint_sites(
+	start: Vector2,
+	sites: Array[MapConfig.CheckpointSite],
+	max_grade: float,
+	player_clearance: float,
+	checkpoint_clearance: float
+) -> Array[MapConfig.CheckpointSite]:
 	var flags := PackedByteArray()
 	flags.resize(_cells.x * _cells.y)
 	for footprint in _obstacle_footprints:
@@ -246,7 +269,10 @@ func reachable_checkpoint_sites(start: Vector2, sites: Array[MapConfig.Checkpoin
 		var cell := queue[next]
 		next += 1
 		var cell_index := cell.y * _cells.x + cell.x
-		if flags[cell_index] & CourseCell.BLOCKED or not _cell_has_walkable_slope(cell, grade_squared):
+		if (
+			flags[cell_index] & CourseCell.BLOCKED
+			or not _cell_has_walkable_slope(cell, grade_squared)
+		):
 			continue
 		flags[cell_index] |= CourseCell.REACHABLE
 		for offset: Vector2i in NEIGHBORS:
@@ -263,16 +289,22 @@ func reachable_checkpoint_sites(start: Vector2, sites: Array[MapConfig.Checkpoin
 	for site in sites:
 		var point := site.position
 		var cell := _terrain_cell(point)
-		if inner_bounds.has_point(point) and (flags[cell.y * _cells.x + cell.x] & CourseCell.REACHABLE) \
-				and water_depth_at(ground_position(point)) == 0.0 \
-				and _has_obstacle_clearance(point, checkpoint_clearance):
+		if (
+			inner_bounds.has_point(point)
+			and (flags[cell.y * _cells.x + cell.x] & CourseCell.REACHABLE)
+			and water_depth_at(ground_position(point)) == 0.0
+			and _has_obstacle_clearance(point, checkpoint_clearance)
+		):
 			reachable.append(site)
 	return reachable
 
 
 func _has_obstacle_clearance(point: Vector2, clearance: float) -> bool:
 	for footprint in _obstacle_footprints:
-		if point.distance_squared_to(Vector2(footprint.x, footprint.y)) <= (footprint.z + clearance) ** 2:
+		if (
+			point.distance_squared_to(Vector2(footprint.x, footprint.y))
+			<= (footprint.z + clearance) ** 2
+		):
 			return false
 	return true
 
@@ -287,8 +319,10 @@ func _cell_has_walkable_slope(cell: Vector2i, grade_squared: float) -> bool:
 	var b := _heights[_grid_index(cell.x + 1, cell.y)]
 	var c := _heights[_grid_index(cell.x, cell.y + 1)]
 	var d := _heights[_grid_index(cell.x + 1, cell.y + 1)]
-	return Vector2((b - a) / _step.x, (c - a) / _step.y).length_squared() <= grade_squared \
+	return (
+		Vector2((b - a) / _step.x, (c - a) / _step.y).length_squared() <= grade_squared
 		and Vector2((d - c) / _step.x, (d - b) / _step.y).length_squared() <= grade_squared
+	)
 
 
 func water_depth_at(feet: Vector3) -> float:
@@ -343,7 +377,9 @@ func _build_trees(trees: Array[Vector3]) -> void:
 	var trunks := _tree_batch("Trunks", trunk, trees.size())
 	var lower_crowns := _tree_batch("LowerCrowns", lower, trees.size())
 	var upper_crowns := _tree_batch("UpperCrowns", upper, trees.size())
-	var understory := _tree_batch("Understory", _faceted_crown(0.65, 0.85), ceili(trees.size() / 7.0))
+	var understory := _tree_batch(
+		"Understory", _faceted_crown(0.65, 0.85), ceili(trees.size() / 7.0)
+	)
 	var obstacles := _static_body("TreeCollisions")
 	var shapes_by_scale: Dictionary[float, CylinderShape3D] = {}
 	var shrub_index := 0
@@ -355,11 +391,16 @@ func _build_trees(trees: Array[Vector3]) -> void:
 		var trunk_center := base + Vector3.UP * (TRUNK_HEIGHT * 0.5 - 0.08) * scale_factor
 		trunks.set_instance_transform(index, Transform3D(basis, trunk_center))
 		var variation := (sin(index * 13.72) + 1.0) * 0.5
-		var crown_basis := basis.scaled(Vector3(0.82 + variation * 0.30, 1.14 - variation * 0.25,
-			0.82 + variation * 0.30))
-		lower_crowns.set_instance_transform(index, Transform3D(crown_basis, base + Vector3.UP * 4.2 * scale_factor))
+		var crown_basis := basis.scaled(
+			Vector3(0.82 + variation * 0.30, 1.14 - variation * 0.25, 0.82 + variation * 0.30)
+		)
+		lower_crowns.set_instance_transform(
+			index, Transform3D(crown_basis, base + Vector3.UP * 4.2 * scale_factor)
+		)
 		var upper_basis := crown_basis.rotated(Vector3.UP, 0.47)
-		upper_crowns.set_instance_transform(index, Transform3D(upper_basis, base + Vector3.UP * 6.04 * scale_factor))
+		upper_crowns.set_instance_transform(
+			index, Transform3D(upper_basis, base + Vector3.UP * 6.04 * scale_factor)
+		)
 		lower_crowns.set_instance_color(index, Color("#325542").lerp(Color("#556442"), variation))
 		upper_crowns.set_instance_color(index, Color("#446e50").lerp(Color("#74844d"), variation))
 		if index % 7 == 0:
@@ -367,7 +408,9 @@ func _build_trees(trees: Array[Vector3]) -> void:
 			shrub_point = shrub_point.clamp(_bounds.position, _bounds.end)
 			var shrub_center := ground_position(shrub_point) + Vector3.UP * 0.33 * scale_factor
 			understory.set_instance_transform(shrub_index, Transform3D(basis, shrub_center))
-			understory.set_instance_color(shrub_index, Color("#637643").lerp(Color("#929455"), variation))
+			understory.set_instance_color(
+				shrub_index, Color("#637643").lerp(Color("#929455"), variation)
+			)
 			shrub_index += 1
 		if not shapes_by_scale.has(scale_factor):
 			var shape := CylinderShape3D.new()
@@ -390,8 +433,9 @@ func _faceted_crown(radius: float, height: float) -> ArrayMesh:
 	for index in SIDES:
 		var angle := TAU * index / SIDES
 		var spread := radius * (1.0 - 0.12 * (index % 3))
-		ring.append(Vector3(cos(angle) * spread, height * (-0.28 + 0.05 * (index % 2)),
-			sin(angle) * spread))
+		ring.append(
+			Vector3(cos(angle) * spread, height * (-0.28 + 0.05 * (index % 2)), sin(angle) * spread)
+		)
 	var top := Vector3(radius * 0.10, height * 0.63, -radius * 0.08)
 	var bottom := Vector3.DOWN * height * 0.50
 	for index in SIDES:
@@ -453,7 +497,9 @@ func _build_rocks(rocks: Array[Vector3]) -> void:
 		_obstacle_footprints.append(Vector3(rock.x, rock.y, source.radius * scale_factor.x))
 
 
-func _add_marker(parent: Node3D, node_name: String, point: Vector2, caption: String, color: Color) -> void:
+func _add_marker(
+	parent: Node3D, node_name: String, point: Vector2, caption: String, color: Color
+) -> void:
 	var marker := Node3D.new()
 	marker.name = node_name
 	marker.position = ground_position(point)
@@ -485,8 +531,9 @@ func _add_marker(parent: Node3D, node_name: String, point: Vector2, caption: Str
 	sign.add_child(label)
 
 
-func _add_face(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3,
-		ca: Color, cb: Color, cc: Color) -> void:
+func _add_face(
+	surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, ca: Color, cb: Color, cc: Color
+) -> void:
 	surface.set_normal((c - a).cross(b - a).normalized())
 	surface.set_color(ca)
 	surface.add_vertex(a)

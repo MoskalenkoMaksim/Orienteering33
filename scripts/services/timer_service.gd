@@ -19,13 +19,13 @@ func _process(_delta: float) -> void:
 
 func start() -> void:
 	if _started_at_usec == -1:
-		_started_at_usec = Time.get_ticks_usec()
+		_started_at_usec = _now_usec()
 		set_process(true)
 
 
 func stop() -> void:
 	if _started_at_usec != -1:
-		_elapsed_usec += Time.get_ticks_usec() - _started_at_usec
+		_elapsed_usec += _now_usec() - _started_at_usec
 		_started_at_usec = -1
 		set_process(false)
 		_publish_elapsed_second()
@@ -48,8 +48,12 @@ func _publish_elapsed_second() -> void:
 func get_elapsed_seconds() -> float:
 	var elapsed_usec := _elapsed_usec
 	if _started_at_usec != -1:
-		elapsed_usec += Time.get_ticks_usec() - _started_at_usec
+		elapsed_usec += _now_usec() - _started_at_usec
 	return elapsed_usec / 1_000_000.0
+
+
+func _now_usec() -> int:
+	return Time.get_ticks_usec()
 
 
 static func format_time(elapsed_seconds: float) -> String:

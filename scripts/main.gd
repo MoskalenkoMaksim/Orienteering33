@@ -32,6 +32,26 @@ func _ready() -> void:
 	_score.wrong_order.connect(AudioManager.play_wrong_order.unbind(2))
 	_timer.elapsed_second_changed.connect(_hud.show_elapsed_time)
 	_menu.focus_start.call_deferred()
+	if "--verify-installation" in OS.get_cmdline_user_args():
+		_verify_installation.call_deferred()
+
+
+func _verify_installation() -> void:
+	# Диагностика экспорта запускает обычную загрузку дистанции.
+	if not GameManager.start_game():
+		get_tree().quit(1)
+		return
+	while GameManager.state == GameManager.GameState.LOADING:
+		await GameManager.state_changed
+	var ready := GameManager.state == GameManager.GameState.PLAYING
+	if ready:
+		var details := {
+			"map": String(map_id),
+			"checkpoints": _world.map_config.checkpoints.size(),
+			"first_checkpoint": _score.expected_checkpoint_id,
+		}
+		print("ORIENTEERING33_READY " + JSON.stringify(details))
+	get_tree().quit(0 if ready else 1)
 
 
 func _bind_instruments(instruments: HandInstruments) -> void:
@@ -44,7 +64,9 @@ func _bind_instruments(instruments: HandInstruments) -> void:
 
 
 func _on_state_changed(_previous: GameManager.GameState, state: GameManager.GameState) -> void:
-	_screen_background.visible = state != GameManager.GameState.PLAYING and state != GameManager.GameState.PAUSED
+	_screen_background.visible = (
+		state != GameManager.GameState.PLAYING and state != GameManager.GameState.PAUSED
+	)
 	_menu.visible = state == GameManager.GameState.MENU or state == GameManager.GameState.LOADING
 	_menu.set_loading(state == GameManager.GameState.LOADING)
 	if state != GameManager.GameState.FINISHED:

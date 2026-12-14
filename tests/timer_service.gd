@@ -1,39 +1,52 @@
 extends Node
 ## Запуск: godot --headless res://tests/timer_service.tscn
 
+
+class ManualTimer:
+	extends TimerService
+	var now_usec := 0
+
+	func _now_usec() -> int:
+		return now_usec
+
+
 var _failures := 0
 
 
 func _ready() -> void:
-	var timer := TimerService.new()
+	var timer := ManualTimer.new()
 	add_child(timer)
 	_expect(timer.get_elapsed_seconds() == 0.0, "Новый таймер равен нулю")
 
 	timer.start()
-	OS.delay_msec(20)
+	timer.now_usec += 1_250_000
 	var elapsed_before_duplicate := timer.get_elapsed_seconds()
 	_expect(elapsed_before_duplicate > 0.0, "После запуска время идёт")
 	timer.start()
-	_expect(timer.get_elapsed_seconds() >= elapsed_before_duplicate,
-		"Повторный запуск сохраняет накопленное время")
+	_expect(
+		timer.get_elapsed_seconds() == elapsed_before_duplicate,
+		"Повторный запуск сохраняет накопленное время"
+	)
 
 	timer.stop()
 	var stopped_time := timer.get_elapsed_seconds()
-	OS.delay_msec(20)
+	timer.now_usec += 5_000_000
 	timer.stop()
-	_expect(timer.get_elapsed_seconds() == stopped_time,
-		"Остановка фиксирует время, повторная остановка его не меняет")
+	_expect(
+		timer.get_elapsed_seconds() == stopped_time,
+		"Остановка фиксирует время, повторная остановка его не меняет"
+	)
 
 	timer.start()
-	OS.delay_msec(20)
-	_expect(timer.get_elapsed_seconds() > stopped_time, "Запуск после остановки продолжает отсчёт")
+	timer.now_usec += 750_000
+	_expect(timer.get_elapsed_seconds() == 2.0, "Пауза не входит в накопленное время")
 	timer.reset()
-	OS.delay_msec(20)
+	timer.now_usec += 5_000_000
 	_expect(timer.get_elapsed_seconds() == 0.0, "Сброс останавливает таймер и обнуляет время")
 	timer.start()
-	OS.delay_msec(20)
+	timer.now_usec += 500_000
 	timer.stop()
-	_expect(timer.get_elapsed_seconds() > 0.0, "После сброса начинается новый отсчёт")
+	_expect(timer.get_elapsed_seconds() == 0.5, "После сброса начинается новый отсчёт")
 	timer.reset()
 	_expect(timer.get_elapsed_seconds() == 0.0, "Сброс очищает и остановленный таймер")
 

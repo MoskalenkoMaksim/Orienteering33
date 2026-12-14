@@ -19,7 +19,9 @@ func _exit_tree() -> void:
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
-		rotation.y = wrapf(rotation.y - deg_to_rad(event.screen_relative.x * mouse_sensitivity), -PI, PI)
+		rotation.y = wrapf(
+			rotation.y - deg_to_rad(event.screen_relative.x * mouse_sensitivity), -PI, PI
+		)
 		_camera.rotation_degrees.x = clampf(
 			_camera.rotation_degrees.x - event.screen_relative.y * mouse_sensitivity,
 			min_pitch,
@@ -27,7 +29,9 @@ func _input(event: InputEvent) -> void:
 		)
 
 
-func _on_state_changed(_previous_state: GameManager.GameState, new_state: GameManager.GameState) -> void:
+func _on_state_changed(
+	_previous_state: GameManager.GameState, new_state: GameManager.GameState
+) -> void:
 	_set_look_enabled(new_state == GameManager.GameState.PLAYING)
 
 
